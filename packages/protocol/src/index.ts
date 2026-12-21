@@ -231,6 +231,8 @@ export interface ResumableSession {
   modifiedAt: string;
   /** User prompts in the file ("traces"). */
   prompts: number;
+  /** Sum over prompts of prompt → its last reply or tool result (no idle time between prompts). */
+  activeMs?: number;
   /** Id of the file's last entry: the server has all of it once it has this one (pi only appends). */
   lastEntryId?: string;
 }

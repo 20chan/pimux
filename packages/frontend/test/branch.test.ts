@@ -189,3 +189,27 @@ test('all prompts after a jump to an early prompt: the gap in the middle keeps i
     ],
   );
 });
+
+test('a prompt ends at its last reply, not at a system stub written later', () => {
+  const row = (
+    id: string,
+    seq: number,
+    role: string,
+    timestamp: string,
+  ): EntryRow => ({
+    seq,
+    entry: {
+      type: 'message',
+      id,
+      parentId: null,
+      timestamp,
+      message: { role, content: '' },
+    },
+  });
+  const [prompt] = promptsOf([
+    row('u', 1, 'user', 't1'),
+    row('a', 2, 'assistant', 't2'),
+    row('s', 3, 'system', 't9'),
+  ]);
+  assert.equal(prompt.endedAt, 't2');
+});

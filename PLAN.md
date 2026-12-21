@@ -380,6 +380,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-21 · UI · Session duration is active time (each prompt → its last reply or tool result, summed; `activeMs` from the server, from the disk scan for on-disk sessions), not creation → last activity. Run ends ignore system stubs, renames and extension entries written later, in the prompt list too.
 - 2026-12-21 · UI · Storage used: per machine in account settings (`/api/me/usage`, encrypted entries + artifact sizes, revoked machines too) with the account total on disk (db, WAL, artifact files); per member on the admin page; per session (with subagents) in session info. e2e step added.
 - 2026-12-21 · M5 · Disk sync (D18): daemons copy sessions only on disk to the server and catch up grown ones; `lastEntryId` in the disk scan; import moved to `SessionImport`. e2e step with a second machine. pi-subagents children of on-disk sessions are not synced.
 - 2026-12-21 · UI · Current prompt is picked by seq (entry under the header → last prompt starting at or before it), so a prompt above a gap counts before it loads; it fell back to #1 while scrolling up from the tail. Entries carry `data-seq`.

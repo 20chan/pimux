@@ -487,10 +487,21 @@ try {
     'session summary: title, header creation time, prompt count',
     async () => {
       const s = await web.req<
-        Summary & { title: string; createdAt: string; prompts: number }
+        Summary & {
+          title: string;
+          createdAt: string;
+          prompts: number;
+          activeMs: number;
+        }
       >('GET', base());
       assert.equal(s.title, 'hello there');
       assert.equal(s.prompts, (await userTexts()).length);
+      // Prompt → last reply, summed: well under the time since the session started.
+      const span = Date.now() - new Date(s.createdAt).getTime();
+      assert.ok(
+        s.activeMs > 0 && s.activeMs < span,
+        `${s.activeMs} of ${span}`,
+      );
       const state = (await pi?.request({ type: 'get_state' })) as {
         data: { sessionFile: string };
       };

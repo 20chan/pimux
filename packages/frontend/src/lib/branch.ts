@@ -75,7 +75,7 @@ export interface Prompt {
   index: number;
   text: string;
   startedAt: string;
-  /** Timestamp of the last entry before the next prompt: when this run's work ended. Null until loaded. */
+  /** Last reply or tool result before the next prompt: when this run's work ended. Null until loaded. */
   endedAt: string | null;
 }
 
@@ -114,7 +114,13 @@ export function promptsOf(branch: EntryRow[]): Prompt[] {
         endedAt: entry.timestamp,
       };
       prompts.push(open);
-    } else if (open && entry.timestamp) {
+    } else if (
+      open &&
+      entry.timestamp &&
+      // The run's work; a system stub, rename or extension entry can come much later.
+      (entry.message?.role === 'assistant' ||
+        entry.message?.role === 'toolResult')
+    ) {
       open.endedAt = entry.timestamp;
     }
   });

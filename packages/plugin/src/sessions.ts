@@ -40,12 +40,24 @@ export function findPi(
 
 export type Scan = Omit<ResumableSession, 'file' | 'modifiedAt'>;
 
-/** One pass over a session file: header, first prompt as title, prompt count. */
+// pi writes `"timestamp":"…","message":{"role":"…"` near the start of every message line: read
+// from the head, so big tool results aren't parsed.
+const MESSAGE_HEAD = /"timestamp":"([^"]+)","message":\{"role":"(\w+)"/;
+
+/** One pass over a session file: header, first prompt as title, prompt count, active time. */
 export async function scanSession(file: string): Promise<Scan | null> {
   let scan: Scan | null = null;
   let valid = true;
   let rest = '';
   let lastLine = '';
+  let activeMs = 0;
+  // The open run: its prompt's time and its last reply or tool result.
+  let run: { start: number; end: number } | null = null;
+  const closeRun = () => {
+    if (run) {
+      activeMs += Math.max(0, run.end - run.start);
+    }
+  };
   const onLine = (line: string) => {
     if (!scan) {
       const header = parseLine(line);
@@ -64,6 +76,18 @@ export async function scanSession(file: string): Promise<Scan | null> {
     }
     if (line.trim()) {
       lastLine = line;
+    }
+    const head = MESSAGE_HEAD.exec(line.slice(0, 400));
+    const at = head ? Date.parse(head[1]) : Number.NaN;
+    if (head?.[2] === 'user' && !Number.isNaN(at)) {
+      closeRun();
+      run = { start: at, end: at };
+    } else if (
+      run &&
+      (head?.[2] === 'assistant' || head?.[2] === 'toolResult') &&
+      !Number.isNaN(at)
+    ) {
+      run.end = Math.max(run.end, at);
     }
     // Only parse lines that can be a user message; most lines are big tool results.
     if (!line.includes('"user"')) {
@@ -93,7 +117,11 @@ export async function scanSession(file: string): Promise<Scan | null> {
   if (rest) {
     onLine(rest);
   }
+  closeRun();
   const result = valid ? (scan as Scan | null) : null;
+  if (result) {
+    result.activeMs = activeMs;
+  }
   const lastId = lastLine && parseLine(lastLine)?.id;
   if (result && typeof lastId === 'string') {
     result.lastEntryId = lastId;

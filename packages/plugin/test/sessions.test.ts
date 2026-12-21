@@ -49,6 +49,8 @@ test('scan counts prompts, takes the first as title, ignores "user" inside other
     prompts: 3,
     title: 'fix the bug',
     lastEntryId: 'ffffff',
+    // ccc (00:03) → its tool result eeeee (00:05); the other prompts got no reply.
+    activeMs: 120_000,
   });
 });
 
@@ -119,6 +121,29 @@ test('read: pages by size, every entry once, in order', async () => {
   }
   assert.deepEqual(ids, ['a', 'b', 'c', 'd', 'e']);
   assert.equal(pages, 3);
+});
+
+test('scan: active time sums each prompt to its last reply, not idle time or late entries', async () => {
+  const at = (minute: number, role: string, id: string) =>
+    line({
+      type: 'message',
+      id,
+      parentId: null,
+      timestamp: new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString(),
+      message: { role, content: [{ type: 'text', text: id }] },
+    });
+  const file = await sessionFile(
+    line({ type: 'session', id: 's4', cwd: '/w' }) +
+      at(0, 'user', 'p1') +
+      at(2, 'assistant', 'r1') +
+      at(3, 'toolResult', 't1') +
+      // An hour idle, then a second prompt.
+      at(63, 'user', 'p2') +
+      at(65, 'assistant', 'r2') +
+      // Written weeks later on resume: not work.
+      at(40000, 'system', 'stub'),
+  );
+  assert.equal((await scanSession(file))?.activeMs, 5 * 60_000);
 });
 
 test('findPi skips node_modules/.bin (pnpm puts the dev dependency first)', () => {

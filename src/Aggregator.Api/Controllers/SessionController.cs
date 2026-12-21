@@ -18,14 +18,14 @@ public class SessionController: Controller {
     var result = new JsonArray();
     foreach (var group in hosts.GroupBy(h => h.host.userId)) {
       var byId = group.ToDictionary(h => h.host.id);
-      var prompts = await Session.PromptCounts(group.Key);
+      var stats = await Session.PromptStats(group.Key);
       var hidden = await HiddenSession.Ids(group.Key);
       foreach (var session in await Session.List(group.Key, byId.Keys.ToArray())) {
         if (hidden.Contains(session.id) || (session.parentSessionId != null && hidden.Contains(session.parentSessionId))) {
           continue;
         }
         var (host, level) = byId[session.hostId];
-        result.Add(Summary(host, session, level, prompts.GetValueOrDefault(session.id)));
+        result.Add(Summary(host, session, level, stats.GetValueOrDefault(session.id)));
       }
     }
     return Content(result.ToJsonString(), "application/json");
@@ -38,8 +38,8 @@ public class SessionController: Controller {
     if (session == null || session.Value.hostId != host.id) {
       return NotFound(new { error = "session not found" });
     }
-    var prompts = await Session.PromptCounts(host.userId, session.Value.id);
-    var summary = Summary(host, session.Value, level, prompts.GetValueOrDefault(session.Value.id));
+    var stats = await Session.PromptStats(host.userId, session.Value.id);
+    var summary = Summary(host, session.Value, level, stats.GetValueOrDefault(session.Value.id));
     // Only here, not in the list: it sums the whole transcript.
     summary["bytes"] = await Usage.OfSession(host.userId, session.Value.id);
     return Content(summary.ToJsonString(), "application/json");
@@ -438,10 +438,11 @@ public class SessionController: Controller {
     return (host, session.Value);
   }
 
-  static JsonObject Summary(Host host, Session session, string access, int prompts) {
+  static JsonObject Summary(Host host, Session session, string access, Session.Stats stats) {
     var summary = HostHub.StateJson(HostHub.Get(host.userId, session.id), session);
     summary["access"] = access;
-    summary["prompts"] = prompts;
+    summary["prompts"] = stats.prompts;
+    summary["activeMs"] = stats.activeMs;
     summary["id"] = session.id;
     summary["hostId"] = host.id;
     summary["hostName"] = host.name;

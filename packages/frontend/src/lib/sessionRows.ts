@@ -25,6 +25,7 @@ export interface SessionRow {
   status: RowStatus;
   createdAt: string | null;
   lastActiveAt: string;
+  /** Active time: prompts to their last reply, summed; null when unknown. */
   durationMs: number | null;
   prompts: number;
   /** Mirrored sessions link to their page; disk sessions (`file`) are imported on open. */
@@ -45,9 +46,6 @@ export function statusOf(
   return s.live?.busy ? 'working' : 'idle';
 }
 
-const duration = (from: string | null, to: string) =>
-  from ? Math.max(0, new Date(to).getTime() - new Date(from).getTime()) : null;
-
 /** Mirrored sessions (subagent children nested under their parent) plus unmirrored disk sessions. */
 export function buildRows(
   hosts: HostSummary[],
@@ -66,7 +64,7 @@ export function buildRows(
       status: statusOf(s),
       createdAt: s.createdAt,
       lastActiveAt: s.updatedAt,
-      durationMs: duration(s.createdAt, s.updatedAt),
+      durationMs: s.activeMs,
       prompts: s.prompts,
       summary: s,
       subRows: [],
@@ -93,7 +91,7 @@ export function buildRows(
           status: 'on disk',
           createdAt: d.createdAt ?? null,
           lastActiveAt: d.modifiedAt,
-          durationMs: duration(d.createdAt ?? null, d.modifiedAt),
+          durationMs: d.activeMs ?? null,
           prompts: d.prompts,
           file: d.file,
           subRows: [],

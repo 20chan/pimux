@@ -100,16 +100,31 @@ public record struct Session(
   }
 
   // User prompts per session (the "traces" column); role is plaintext metadata, so no decryption.
-  public static async Task<Dictionary<string, int>> PromptCounts(string userId, string? sessionId = null) {
+  // Per session: prompts ("traces") and active time, the sum over prompts of prompt → its last reply
+  // or tool result before the next prompt (the run durations in the prompt list). Idle time between
+  // prompts doesn't count, nor entries written later outside a run (a system stub on resume, a
+  // rename, extension data).
+  public record struct Stats(int prompts, long activeMs);
+
+  public static async Task<Dictionary<string, Stats>> PromptStats(string userId, string? sessionId = null) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();
-    command.CommandText = "SELECT sessionId, COUNT(*) FROM entry WHERE role = 'user' AND ($sessionId IS NULL OR sessionId = $sessionId) GROUP BY sessionId";
+    command.CommandText = @"WITH e AS (
+        SELECT sessionId, role, ts,
+          SUM(COALESCE(role = 'user', 0)) OVER (PARTITION BY sessionId ORDER BY seq) AS run
+        FROM entry WHERE $sessionId IS NULL OR sessionId = $sessionId),
+      runs AS (
+        SELECT sessionId,
+          MAX(0, (julianday(MAX(CASE WHEN role IN ('assistant', 'toolResult') THEN ts END))
+            - julianday(MIN(CASE WHEN role = 'user' THEN ts END))) * 86400000) AS ms
+        FROM e WHERE run > 0 GROUP BY sessionId, run)
+      SELECT sessionId, COUNT(*), CAST(COALESCE(SUM(ms), 0) AS INTEGER) FROM runs GROUP BY sessionId";
     command.Parameters.AddWithValue("$sessionId", (object?)sessionId ?? DBNull.Value);
 
     using var reader = await command.ExecuteReaderAsync();
-    var result = new Dictionary<string, int>();
+    var result = new Dictionary<string, Stats>();
     while (reader.Read()) {
-      result[reader.GetString(0)] = reader.GetInt32(1);
+      result[reader.GetString(0)] = new(reader.GetInt32(1), reader.GetInt64(2));
     }
     return result;
   }

@@ -27,6 +27,8 @@ export interface SessionSummary extends SessionState {
   access: Access;
   /** User prompts ("traces"). */
   prompts: number;
+  /** Sum over prompts of prompt → its last reply or tool result: no idle time between prompts. */
+  activeMs: number;
   hostId: string;
   hostName: string;
   parentSessionId: string | null;
