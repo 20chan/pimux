@@ -32,6 +32,7 @@ type Summary = {
 type EntryRow = {
   seq: number;
   entry: {
+    id: string;
     type: string;
     message?: { role: string; content: unknown; stopReason?: string };
   };
@@ -999,6 +1000,49 @@ try {
         `/api/hosts/${hostId()}/sessions/${firstSession()}`,
       );
       assert.equal(renamed.name, 'renamed offline');
+    },
+  );
+
+  await step(
+    'a session file over the frame limit imports in pages',
+    async () => {
+      const { mkdir, writeFile } = await import('node:fs/promises');
+      const dir = join(dirs?.agentDir as string, 'sessions', '--big--');
+      await mkdir(dir, { recursive: true });
+      const file = join(dir, '2026-01-01T00-00-00-000Z_big.jsonl');
+      const COUNT = 360;
+      const filler = 'y'.repeat(100_000);
+      const lines = [
+        { type: 'session', id: 'big-session', cwd: dirs?.cwd },
+        ...Array.from({ length: COUNT }, (_, i) => ({
+          type: 'message',
+          id: `b${i}`,
+          parentId: i ? `b${i - 1}` : null,
+          timestamp: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
+          message: {
+            role: i % 2 ? 'assistant' : 'user',
+            content: [{ type: 'text', text: `part ${i} ${filler}` }],
+          },
+        })),
+      ];
+      await writeFile(file, lines.map((l) => JSON.stringify(l)).join('\n'));
+
+      const r = await web.req<{ sessionId: string }>(
+        'POST',
+        `/api/hosts/${hostId()}/import`,
+        { sessionFile: file },
+      );
+      assert.equal(r.sessionId, 'big-session');
+      const entries = await web.req<EntryRow[]>(
+        'GET',
+        `/api/hosts/${hostId()}/sessions/big-session/entries?limit=1000`,
+      );
+      assert.equal(entries.length, COUNT);
+      assert.deepEqual(
+        entries.map((e) => e.entry.id),
+        Array.from({ length: COUNT }, (_, i) => `b${i}`),
+      );
+      await web.req('DELETE', `/api/hosts/${hostId()}/sessions/big-session`);
     },
   );
 

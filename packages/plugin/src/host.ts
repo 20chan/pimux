@@ -111,7 +111,7 @@ class HostDaemon {
       case 'listResumable':
         return await this.listResumable();
       case 'readSession':
-        return await readSession(this.sessionFile(message.file));
+        return await readSession(this.sessionFile(message.file), message.start);
       case 'spawn':
         return await this.spawn(
           message.cwd,

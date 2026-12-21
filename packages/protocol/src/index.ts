@@ -163,8 +163,8 @@ export type ServerMessage =
   | { type: 'readFile'; reqId: string; sessionId: string; path: string }
   // host daemon (M5)
   | { type: 'listResumable'; reqId: string }
-  /** Result data: `ImportedSession`. */
-  | { type: 'readSession'; reqId: string; file: string }
+  /** Result data: `ImportedSession`, one page of entries from index `start` (default 0). */
+  | { type: 'readSession'; reqId: string; file: string; start?: number }
   /** `force` skips the check for another pi process that may have the session open. */
   | {
       type: 'spawn';
@@ -235,6 +235,8 @@ export interface ResumableSession {
 export interface ImportedSession {
   session: SessionInfo;
   entries: PiEntry[];
+  /** `start` of the next page; null on the last one. Pages keep each frame far below the limit. */
+  next: number | null;
 }
 
 /** In a spawn error: another pi may have the session open; the web offers to resume with `force`. */

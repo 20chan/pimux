@@ -92,7 +92,14 @@ export async function scanSession(file: string): Promise<Scan | null> {
   return valid ? scan : null;
 }
 
-export async function readSession(file: string): Promise<ImportedSession> {
+/** Entries per import page, by size: the whole session in one frame hit MAX_FRAME_BYTES. */
+export const IMPORT_PAGE_BYTES = 4 * 1024 * 1024;
+
+export async function readSession(
+  file: string,
+  start = 0,
+  maxBytes = IMPORT_PAGE_BYTES,
+): Promise<ImportedSession> {
   const lines = (await readFile(file, 'utf8')).split('\n');
   const header = parseLine(lines[0] ?? '');
   if (header?.type !== 'session' || typeof header.id !== 'string') {
@@ -123,11 +130,24 @@ export async function readSession(file: string): Promise<ImportedSession> {
   }
   // pi's leaf after loading a file is its last entry.
   session.leafId = entries.at(-1)?.id ?? null;
-  const result = { session, entries };
-  if (JSON.stringify(result).length > MAX_FRAME_BYTES - 64 * 1024) {
-    throw new Error('session is too large to import; resume it instead');
+
+  const page: PiEntry[] = [];
+  let bytes = 0;
+  let end = start;
+  for (; end < entries.length; end++) {
+    const size = Buffer.byteLength(JSON.stringify(entries[end]));
+    if (size > MAX_FRAME_BYTES - 64 * 1024) {
+      throw new Error(
+        `entry ${entries[end].id} is too large to import (${Math.round(size / 2 ** 20)} MB)`,
+      );
+    }
+    if (page.length > 0 && bytes + size > maxBytes) {
+      break;
+    }
+    page.push(entries[end]);
+    bytes += size;
   }
-  return result;
+  return { session, entries: page, next: end < entries.length ? end : null };
 }
 
 function parseLine(line: string): Record<string, unknown> | null {

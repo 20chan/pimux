@@ -92,6 +92,34 @@ test('read: metadata, sanitized entries, leaf = last entry', async () => {
   );
 });
 
+test('read: pages by size, every entry once, in order', async () => {
+  const big = 'x'.repeat(400);
+  const file = await sessionFile(
+    line({ type: 'session', id: 's3', cwd: '/w' }) +
+      ['a', 'b', 'c', 'd', 'e']
+        .map((id) => message(id, 'user', `${id}${big}`))
+        .join(''),
+  );
+  // An entry larger than the budget still goes, alone on its page.
+  const one = await readSession(file, 0, 10);
+  assert.deepEqual([one.entries.length, one.next], [1, 1]);
+
+  // Room for two entries per page.
+  const budget = Buffer.byteLength(JSON.stringify(one.entries[0])) * 2.5;
+  const ids: string[] = [];
+  let start: number | null = 0;
+  let pages = 0;
+  while (start !== null) {
+    const page = await readSession(file, start, budget);
+    assert.equal(page.session.leafId, 'e', 'metadata covers the whole file');
+    ids.push(...page.entries.map((e) => e.id));
+    start = page.next;
+    pages++;
+  }
+  assert.deepEqual(ids, ['a', 'b', 'c', 'd', 'e']);
+  assert.equal(pages, 3);
+});
+
 test('findPi skips node_modules/.bin (pnpm puts the dev dependency first)', () => {
   const path = [
     '/repo/packages/plugin/node_modules/.bin',
