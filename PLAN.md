@@ -380,6 +380,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-21 · UI · `scrollbar-gutter: stable` on html: the layout no longer shifts ~15px when a filtered list stops scrolling (classic scrollbars only).
 - 2026-12-21 · UI · `--font-mono` in the design theme (code, pre, kbd); themes set it in custom.css (`var(--font-main)` for the same font).
 - 2026-12-21 · UI · Session duration is active time (each prompt → its last reply or tool result, summed; `activeMs` from the server, from the disk scan for on-disk sessions), not creation → last activity. Run ends ignore system stubs, renames and extension entries written later, in the prompt list too.
 - 2026-12-21 · UI · Storage used: per machine in account settings (`/api/me/usage`, encrypted entries + artifact sizes, revoked machines too) with the account total on disk (db, WAL, artifact files); per member on the admin page; per session (with subagents) in session info. e2e step added.
