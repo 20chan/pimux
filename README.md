@@ -275,7 +275,7 @@ on loopback.
 The web container serves `./theme/custom.css` (gitignored), loaded after the app's own styles:
 
 ```sh
-cp theme/custom.css.example theme/custom.css   # then edit: @import a web font, set --font-main, colors
+cp theme/custom.css.example theme/custom.css   # then edit: @import a web font, set --font-main (--font-mono for code), colors
 ```
 
 Changes apply on reload, with no rebuild. Point `AGG_THEME_DIR` at another directory to keep the

@@ -9,6 +9,8 @@
 
 :root {
   /* --font-main: "My Mono", ui-monospace, monospace; */
+  /* Code blocks and inline code; var(--font-main) uses the same font. */
+  /* --font-mono: var(--font-main); */
 
   /* Light palette (defaults shown). */
   /* --color-bg: #e7e2db; */

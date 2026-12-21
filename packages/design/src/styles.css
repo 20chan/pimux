@@ -5,6 +5,9 @@
 @theme {
   --font-main:
     ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  /* code, pre, kbd and samp (Tailwind's preflight reads it). */
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
   --color-bg: #e7e2db;
   --color-fg: #1f1d1a;
