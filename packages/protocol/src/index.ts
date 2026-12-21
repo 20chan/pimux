@@ -123,6 +123,8 @@ export type HostMessage =
       tool?: ToolProgress;
     }
   | { type: 'ended'; sessionId: string }
+  /** Daemon: copy the sessions only on this machine's disk into the server (DiskSync). */
+  | { type: 'sync' }
   /** `/pimux attach`: take this session over from the pi the host daemon runs it in. */
   | { type: 'attach'; sessionId: string }
   | {
@@ -229,6 +231,8 @@ export interface ResumableSession {
   modifiedAt: string;
   /** User prompts in the file ("traces"). */
   prompts: number;
+  /** Id of the file's last entry: the server has all of it once it has this one (pi only appends). */
+  lastEntryId?: string;
 }
 
 /** A closed session read from disk, to mirror without starting pi. */

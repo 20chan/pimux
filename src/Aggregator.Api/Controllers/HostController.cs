@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aggregator.Plugins;
 using Aggregator.Sockets;
@@ -174,47 +173,10 @@ public class HostController: Controller {
   [HttpPost("{id}/import")]
   public async Task<IActionResult> Import(string id, [FromBody] ImportRequest req) {
     var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
-    var daemon = RequireDaemon(host.id);
-    Task<JsonElement> ReadPage(long start) => daemon.Request(new JsonObject {
-      ["type"] = "readSession",
-      ["file"] = req.sessionFile,
-      ["start"] = start,
-    }, TimeSpan.FromSeconds(60));
-
-    // The file comes in pages (each frame stays small), stored as they arrive.
-    var page = await ReadPage(0);
-    var session = HostSocket.ToSession(host.id, page.GetProperty("session")) with { status = Session.OFFLINE };
-    if (HostHub.Get(host.userId, session.id) != null) {
-      return Ok(new { sessionId = session.id });
-    }
-
-    var existed = await Session.Get(host.userId, session.id) != null;
-    try {
-      await Session.Upsert(host.userId, session);
-      JsonElement? last = null;
-      while (true) {
-        foreach (var entry in page.GetProperty("entries").EnumerateArray()) {
-          await Entry.Insert(host.userId, session.id, await Artifact.ExtractImages(host.userId, session.id, entry));
-          last = entry;
-        }
-        // No `next`: the last page, or a daemon from before paging that sent everything at once.
-        if (!page.TryGetProperty("next", out var next) || next.ValueKind != JsonValueKind.Number) {
-          break;
-        }
-        page = await ReadPage(next.GetInt64());
-      }
-      var lastActivity = last is { } l && l.TryGetProperty("timestamp", out var ts) && ts.TryGetDateTime(out var t)
-        ? t.ToUniversalTime()
-        : DateTime.UtcNow;
-      await Session.Upsert(host.userId, session, lastActivity);
-    } catch when (!existed) {
-      // A half-imported session would look complete in the lists; the next open starts over.
-      Artifact.DeleteFiles(host.userId, await Session.Delete(host.userId, session.id));
-      throw;
-    }
-    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "import");
-    HostSocket.PublishHost(host.id, "session", session.id);
-    return Ok(new { sessionId = session.id });
+    var sessionId = await SessionImport.Run(RequireDaemon(host.id), host, req.sessionFile);
+    await Audit.Add(HttpContext.User.UserId(), host.id, sessionId, "import");
+    HostSocket.PublishHost(host.id, "session", sessionId);
+    return Ok(new { sessionId });
   }
 
   static HostConnection RequireDaemon(string hostId) =>

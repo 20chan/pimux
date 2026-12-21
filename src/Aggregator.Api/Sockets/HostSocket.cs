@@ -198,6 +198,13 @@ public static class HostSocket {
         }
         break;
       }
+      case "sync": {
+        // A long pass of host requests: never on this receive loop (D17).
+        if (connection.daemon) {
+          _ = DiskSync.Run(connection, logger);
+        }
+        break;
+      }
       case "attach": {
         // It waits for a run to end: never on this receive loop (D17).
         _ = Attach(connection, message.GetProperty("sessionId").GetString()!, logger);

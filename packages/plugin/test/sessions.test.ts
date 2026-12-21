@@ -48,6 +48,7 @@ test('scan counts prompts, takes the first as title, ignores "user" inside other
     createdAt: '2026-12-14T00:00:00.000Z',
     prompts: 3,
     title: 'fix the bug',
+    lastEntryId: 'ffffff',
   });
 });
 

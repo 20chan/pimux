@@ -54,6 +54,15 @@ public record struct Entry(long seq, string json) {
     return result.ToArray();
   }
 
+  public static async Task<bool> Has(string userId, string sessionId, string entryId) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT 1 FROM entry WHERE sessionId = $sessionId AND entryId = $entryId";
+    command.Parameters.AddWithValue("$sessionId", sessionId);
+    command.Parameters.AddWithValue("$entryId", entryId);
+    return await command.ExecuteScalarAsync() != null;
+  }
+
   public static async Task<string[]> ListIds(string userId, string sessionId) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();

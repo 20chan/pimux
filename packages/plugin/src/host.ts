@@ -26,9 +26,16 @@ const USAGE = `usage: pi-agg host [-- <extra pi args>]
 
 Keeps a connection to pimux so the web can start, resume and stop
 headless pi sessions on this machine. Pair first with /pimux login inside pi.
-Env: PI_AGG_PI_BIN (default: the first pi on PATH outside node_modules).`;
+Env: PI_AGG_PI_BIN (default: the first pi on PATH outside node_modules),
+PI_AGG_SYNC=0 (don't copy sessions on disk to the server), PI_AGG_SYNC_EVERY (seconds, default 300).`;
 
 const DIALOGS = new Set(['select', 'confirm', 'input', 'editor']);
+
+const SYNC = process.env.PI_AGG_SYNC !== '0';
+const SYNC_EVERY_MS = (Number(process.env.PI_AGG_SYNC_EVERY) || 300) * 1000;
+// After a server restart, terminal pi reconnect too (backoff up to 30s); wait for them, so their
+// running sessions count as live rather than as only on disk.
+const SYNC_FIRST_MS = Math.min(60_000, SYNC_EVERY_MS);
 
 interface Managed {
   rpc: RpcProcess;
@@ -49,6 +56,7 @@ class HostDaemon {
     { mtime: number; size: number; scan: Scan | null }
   >();
   private connection: Connection;
+  private syncTimers: NodeJS.Timeout[] = [];
   private readonly piBin: string;
   private readonly piArgs: string[];
 
@@ -58,21 +66,42 @@ class HostDaemon {
   ) {
     this.piBin = process.env.PI_AGG_PI_BIN ?? findPi(process.env.PATH ?? '');
     console.log(`[pi-agg] starts ${this.piBin}`);
+    console.log(
+      SYNC
+        ? `[pi-agg] copies sessions on disk to the server every ${SYNC_EVERY_MS / 1000}s`
+        : '[pi-agg] disk sync off (PI_AGG_SYNC=0)',
+    );
     this.piArgs = piArgs;
     this.connection = connection(this);
   }
 
   start() {
     this.connection.start();
+    if (SYNC) {
+      this.syncTimers.push(
+        setInterval(
+          () => this.connection.send({ type: 'sync' }),
+          SYNC_EVERY_MS,
+        ),
+      );
+    }
   }
 
   async shutdown() {
+    for (const timer of this.syncTimers) {
+      clearTimeout(timer);
+    }
     this.connection.stop();
     await Promise.all([...this.managed].map((m) => m.rpc.stop()));
   }
 
   /** After a reconnect the server has forgotten open dialogs. */
   onWelcome() {
+    if (SYNC) {
+      this.syncTimers.push(
+        setTimeout(() => this.connection.send({ type: 'sync' }), SYNC_FIRST_MS),
+      );
+    }
     for (const m of this.managed) {
       for (const request of m.dialogs.values()) {
         this.connection.send({

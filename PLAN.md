@@ -372,6 +372,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D38 | No resume button: the composer always shows (except read access and subagents), and a prompt to an offline session starts pi on it through the host daemon server-side (`Revive`), then delivers. Concurrent prompts share one start. Drive-share users can revive too | A drive user can already make the agent run anything on the host; one path for every client; two pi on one session file diverge |
 | D16 | The transcript shows the active branch: the newest entry if it descends from the reported leaf, otherwise the leaf | The leaf from `state` can lag behind streamed entries; `/tree` navigation moves it back |
 | D17 | One host per machine: pairing again matches `host.machine` (the name it first paired with) and reuses that host with a new token, un-revoking it; revoked hosts and their sessions are hidden, not deleted. pi processes re-read the saved config before each reconnect (new server address) and, once their token is rejected, every 5s until it changes; the daemon waits instead of exiting | Re-pairing created a second host and left the sessions on the revoked one; other pi on the machine stayed disconnected until restarted |
+| D18 | Disk sync: the daemon sends `sync` (1 min after connect, then every `PI_AGG_SYNC_EVERY`, default 300s; `PI_AGG_SYNC=0` off); the server lists the disk sessions and imports those whose last entry id it lacks (pi only appends), skipping hidden, live and past-retention ones. Same paged import as opening from the web (`SessionImport`); re-imports add only new entries | Sessions only on disk were unreadable while the machine was off; server-driven, so no new daemon state and one import path |
 
 Open: none.
 
@@ -379,6 +380,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-21 · M5 · Disk sync (D18): daemons copy sessions only on disk to the server and catch up grown ones; `lastEntryId` in the disk scan; import moved to `SessionImport`. e2e step with a second machine. pi-subagents children of on-disk sessions are not synced.
 - 2026-12-21 · UI · Current prompt is picked by seq (entry under the header → last prompt starting at or before it), so a prompt above a gap counts before it loads; it fell back to #1 while scrolling up from the tail. Entries carry `data-seq`.
 - 2026-12-21 · UI · Jumping to an early prompt: the prompt list kept only loaded prompts plus those older than the oldest loaded one, so the middle vanished and numbers shifted; now "not loaded" is per entry. The transcript re-pinned to the end in the frame the jump's page rendered (scroll event not yet delivered), leaving the gap unreachable; it now checks the scroll position before following the end. A prompt whose run reaches a gap shows no duration.
 - 2026-12-21 · M5 · Importing a session from disk goes in ~4 MB pages (`readSession` `start`/`next`): files over the 32 MB frame limit failed with "too large to import". A failed first import is rolled back. e2e step with a 36 MB file.

@@ -846,6 +846,8 @@ try {
           PI_CODING_AGENT_DIR: dirs?.agentDir,
           PI_OFFLINE: '1',
           PI_AGG_PI_BIN: join(process.env.HOME ?? '', '.pi/agent/bin/pi'),
+          // The sync step below has its own machine; here it would import files mid-test.
+          PI_AGG_SYNC: '0',
         },
       },
     );
@@ -1311,6 +1313,105 @@ try {
       await web.req('PUT', `${managedBase()}/hidden`, { hidden: false });
     },
   );
+  await step(
+    'a daemon copies sessions only on disk to the server and catches them up',
+    async () => {
+      const { appendFile, mkdir, writeFile } = await import('node:fs/promises');
+      const { code } = await web.req<{ code: string }>(
+        'POST',
+        '/api/hosts/pairing-codes',
+      );
+      const paired = await web.req<{ hostId: string; token: string }>(
+        'POST',
+        '/api/hosts/pair',
+        { code, hostName: 'sync-box' },
+      );
+      const box = await makeAgentDir({
+        url: server.url,
+        hostId: paired.hostId,
+        hostName: 'sync-box',
+        token: paired.token,
+      });
+      const dir = join(box.agentDir, 'sessions', '--sync--');
+      await mkdir(dir, { recursive: true });
+      const line = (o: object) => `${JSON.stringify(o)}\n`;
+      const msg = (
+        id: string,
+        parentId: string | null,
+        role: string,
+        text: string,
+      ) =>
+        line({
+          type: 'message',
+          id,
+          parentId,
+          timestamp: new Date().toISOString(),
+          message: { role, content: [{ type: 'text', text }] },
+        });
+      const file = join(dir, '2026-02-01T00-00-00-000Z_sync-a.jsonl');
+      await writeFile(
+        file,
+        line({ type: 'session', id: 'sync-a', cwd: box.cwd }) +
+          msg('a1', null, 'user', 'synced prompt') +
+          msg('a2', 'a1', 'assistant', 'synced reply'),
+      );
+      await writeFile(
+        join(dir, '2026-02-01T00-00-00-000Z_sync-hidden.jsonl'),
+        line({ type: 'session', id: 'sync-hidden', cwd: box.cwd }) +
+          msg('h1', null, 'user', 'keep me out'),
+      );
+      await web.req(
+        'PUT',
+        `/api/hosts/${paired.hostId}/sessions/sync-hidden/hidden`,
+        { hidden: true },
+      );
+
+      const boxDaemon = spawn(process.execPath, [HOST_ENTRY, 'host'], {
+        env: {
+          ...process.env,
+          PI_CODING_AGENT_DIR: box.agentDir,
+          PI_OFFLINE: '1',
+          PI_AGG_SYNC_EVERY: '1',
+        },
+      });
+      const texts = async () =>
+        (
+          await web
+            .req<EntryRow[]>(
+              'GET',
+              `/api/hosts/${paired.hostId}/sessions/sync-a/entries`,
+            )
+            .catch(() => [] as EntryRow[])
+        ).map((r) => text(r.entry.message?.content ?? ''));
+      try {
+        await waitFor(
+          'copied without opening it',
+          async () => (await texts()).includes('synced reply'),
+          30_000,
+        );
+        const mirrored = await web.req<Summary>(
+          'GET',
+          `/api/hosts/${paired.hostId}/sessions/sync-a`,
+        );
+        assert.ok(!mirrored.connected && mirrored.status === 'offline');
+
+        await appendFile(file, msg('a3', 'a2', 'user', 'added later'));
+        await waitFor(
+          'caught up with the file',
+          async () => (await texts()).includes('added later'),
+          30_000,
+        );
+        assert.equal((await texts()).length, 3, 'nothing copied twice');
+        await assert.rejects(
+          web.req('GET', `/api/hosts/${paired.hostId}/sessions/sync-hidden`),
+          /404/,
+        );
+      } finally {
+        boxDaemon.kill('SIGTERM');
+      }
+    },
+  );
+
   // Team sharing (M6). The resumed first session is still live.
   const bob = new Web(server.url);
   const firstBase = () => `/api/hosts/${hostId()}/sessions/${firstSession()}`;

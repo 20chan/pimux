@@ -83,7 +83,8 @@ phone-friendly web app.
 - The **web app** (`packages/frontend`) reads over REST and receives live updates over
   server-sent events.
 - The **host daemon** (`pi-agg host`) is optional: a background process on a machine that
-  starts and stops headless pi sessions when asked from the web.
+  starts and stops headless pi sessions when asked from the web, and copies the sessions that
+  are only on its disk to the server, so they stay readable while the machine is off.
 
 The agent, your code and your model keys stay on your machines. Only the session transcripts,
 and the files you fetch, go to the server.
@@ -198,6 +199,12 @@ never write different continuations into the same session file:
   sooner). Until then the terminal shows a notice and holds your input.
 - Closing the terminal closes the session; the next web prompt starts it in the background again.
 - Two terminals on one session are not coordinated yet: open it in one terminal at a time.
+
+**Sessions on disk.** A session pi ran without pimux (before the plugin, or while the server was
+unreachable) exists only on the machine. The daemon copies those to the server a minute after it
+connects and every 5 minutes after, and catches up ones that grew since. It skips hidden sessions,
+running ones (mirrored live already) and ones older than the retention period. `PI_AGG_SYNC=0`
+turns this off for the machine; `PI_AGG_SYNC_EVERY` sets the interval in seconds.
 
 The daemon starts the first `pi` on `PATH` outside `node_modules`; set `PI_AGG_PI_BIN` to choose
 another.

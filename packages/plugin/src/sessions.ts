@@ -45,6 +45,7 @@ export async function scanSession(file: string): Promise<Scan | null> {
   let scan: Scan | null = null;
   let valid = true;
   let rest = '';
+  let lastLine = '';
   const onLine = (line: string) => {
     if (!scan) {
       const header = parseLine(line);
@@ -60,6 +61,9 @@ export async function scanSession(file: string): Promise<Scan | null> {
         prompts: 0,
       };
       return;
+    }
+    if (line.trim()) {
+      lastLine = line;
     }
     // Only parse lines that can be a user message; most lines are big tool results.
     if (!line.includes('"user"')) {
@@ -89,7 +93,12 @@ export async function scanSession(file: string): Promise<Scan | null> {
   if (rest) {
     onLine(rest);
   }
-  return valid ? scan : null;
+  const result = valid ? (scan as Scan | null) : null;
+  const lastId = lastLine && parseLine(lastLine)?.id;
+  if (result && typeof lastId === 'string') {
+    result.lastEntryId = lastId;
+  }
+  return result;
 }
 
 /** Entries per import page, by size: the whole session in one frame hit MAX_FRAME_BYTES. */
