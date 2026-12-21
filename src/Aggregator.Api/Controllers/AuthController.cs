@@ -89,6 +89,27 @@ public class AuthController(IWebHostEnvironment environment): Controller {
     return NoContent();
   }
 
+  // The caller's storage on the server, per machine (revoked ones too: their sessions are kept).
+  [Authorize]
+  [HttpGet("me/usage")]
+  public async Task<IActionResult> MyUsage() {
+    var userId = HttpContext.User.UserId();
+    var byHost = (await Usage.ByHost(userId)).ToDictionary(u => u.hostId);
+    var hosts = new List<object>();
+    foreach (var id in byHost.Keys.Union((await Host.List(userId)).Select(h => h.id))) {
+      var host = await Host.Get(id);
+      var used = byHost.GetValueOrDefault(id);
+      hosts.Add(new {
+        id,
+        name = host?.name ?? "(deleted machine)",
+        revoked = host?.revokedAt != null,
+        used.sessions,
+        used.bytes,
+      });
+    }
+    return Ok(new { hosts, total = Usage.OfUser(userId) });
+  }
+
   [Authorize]
   [HttpGet("me")]
   public async Task<IActionResult> Me() {

@@ -39,7 +39,10 @@ public class SessionController: Controller {
       return NotFound(new { error = "session not found" });
     }
     var prompts = await Session.PromptCounts(host.userId, session.Value.id);
-    return Content(Summary(host, session.Value, level, prompts.GetValueOrDefault(session.Value.id)).ToJsonString(), "application/json");
+    var summary = Summary(host, session.Value, level, prompts.GetValueOrDefault(session.Value.id));
+    // Only here, not in the list: it sums the whole transcript.
+    summary["bytes"] = await Usage.OfSession(host.userId, session.Value.id);
+    return Content(summary.ToJsonString(), "application/json");
   }
 
   [HttpGet("hosts/{hostId}/sessions/{sessionId}/entries")]

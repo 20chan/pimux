@@ -34,6 +34,8 @@ export interface SessionSummary extends SessionState {
   status: 'live' | 'offline';
   createdAt: string;
   updatedAt: string;
+  /** Stored on the server, with subagents; only from the single-session endpoint. */
+  bytes?: number;
 }
 
 export type { UiRequest } from '@pi-aggregator/protocol';

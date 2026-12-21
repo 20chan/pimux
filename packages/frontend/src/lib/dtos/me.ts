@@ -16,3 +16,15 @@ export interface AuthConfig {
   /** Public origin from BASE_URL; null = use location.origin. */
   baseUrl: string | null;
 }
+
+export interface Usage {
+  hosts: {
+    id: string;
+    name: string;
+    revoked: boolean;
+    sessions: number;
+    bytes: number;
+  }[];
+  /** The account's database and files on disk: more than the hosts' sum (indexes). */
+  total: number;
+}

@@ -5,6 +5,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { meQueryOptions } from '#/components/queries';
 import { NotificationsBox } from '#/components/settings/NotificationsBox';
 import { PasswordBox } from '#/components/settings/PasswordBox';
+import { StorageBox } from '#/components/settings/StorageBox';
 import { buttonClass } from '#/components/ui';
 import { logout } from '#/lib/api';
 
@@ -39,6 +40,7 @@ function RouteComponent() {
       </Box>
       {me.password && <PasswordBox />}
       <NotificationsBox />
+      <StorageBox />
     </Page>
   );
 }

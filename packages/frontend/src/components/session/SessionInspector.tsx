@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Prompt } from '#/lib/branch';
 import type { Access, SessionState, SessionSummary } from '#/lib/dtos';
-import { formatDateShortTime, homePath } from '#/lib/utils';
+import { formatBytes, formatDateShortTime, homePath } from '#/lib/utils';
 import { ArtifactsPanel } from './ArtifactsPanel';
 import { NameEditor } from './NameEditor';
 import { PromptList } from './PromptList';
@@ -111,6 +111,14 @@ function Info({
         <>
           <dt>started</dt>
           <dd>{formatDateShortTime(summary.createdAt)}</dd>
+        </>
+      )}
+      {summary.bytes !== undefined && (
+        <>
+          <dt>storage</dt>
+          <dd title="on the server: transcript, images and files, with subagents">
+            {formatBytes(summary.bytes)}
+          </dd>
         </>
       )}
       {s.readOnly && (

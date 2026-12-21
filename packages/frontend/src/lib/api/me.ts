@@ -1,7 +1,9 @@
-import type { AuthConfig, Me } from '../dtos';
+import type { AuthConfig, Me, Usage } from '../dtos';
 import { api } from './http';
 
 export const fetchMe = () => api<Me>('/api/me');
+
+export const fetchUsage = () => api<Usage>('/api/me/usage');
 
 export const fetchAuthConfig = () => api<AuthConfig>('/api/auth/config');
 

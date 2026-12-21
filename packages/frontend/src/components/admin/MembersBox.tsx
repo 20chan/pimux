@@ -7,6 +7,7 @@ import {
 import { useState } from 'react';
 import { setUserDisabled, setUserPassword, setUserRole } from '#/lib/api';
 import type { AdminUser, Role } from '#/lib/dtos';
+import { formatBytes } from '#/lib/utils';
 import { usersQueryOptions } from '../queries';
 import { buttonClass, dangerButtonClass, inputClass } from '../ui';
 
@@ -56,6 +57,7 @@ function MemberRow({ user }: { user: AdminUser }) {
           user.kind,
           user.self ? 'you' : null,
           user.disabled ? 'disabled' : null,
+          formatBytes(user.bytes),
         ]
           .filter(Boolean)
           .join(' · ')}

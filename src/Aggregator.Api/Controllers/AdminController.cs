@@ -41,6 +41,7 @@ public class AdminController: Controller {
       disabled = u.disabledAt != null,
       self = u.id == admin.id,
       u.createdAt,
+      bytes = Usage.OfUser(u.id),
     }));
   }
 

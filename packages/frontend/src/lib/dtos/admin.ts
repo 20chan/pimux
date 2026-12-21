@@ -11,4 +11,6 @@ export interface AdminUser {
   disabled: boolean;
   self: boolean;
   createdAt: string;
+  /** Its database and files on the server's disk. */
+  bytes: number;
 }

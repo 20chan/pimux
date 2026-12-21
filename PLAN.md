@@ -380,6 +380,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-21 · UI · Storage used: per machine in account settings (`/api/me/usage`, encrypted entries + artifact sizes, revoked machines too) with the account total on disk (db, WAL, artifact files); per member on the admin page; per session (with subagents) in session info. e2e step added.
 - 2026-12-21 · M5 · Disk sync (D18): daemons copy sessions only on disk to the server and catch up grown ones; `lastEntryId` in the disk scan; import moved to `SessionImport`. e2e step with a second machine. pi-subagents children of on-disk sessions are not synced.
 - 2026-12-21 · UI · Current prompt is picked by seq (entry under the header → last prompt starting at or before it), so a prompt above a gap counts before it loads; it fell back to #1 while scrolling up from the tail. Entries carry `data-seq`.
 - 2026-12-21 · UI · Jumping to an early prompt: the prompt list kept only loaded prompts plus those older than the oldest loaded one, so the middle vanished and numbers shifted; now "not loaded" is per entry. The transcript re-pinned to the end in the frame the jump's page rendered (scroll event not yet delivered), leaving the gap unreachable; it now checks the scroll position before following the end. A prompt whose run reaches a gap shows no duration.

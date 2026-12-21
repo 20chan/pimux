@@ -1667,6 +1667,35 @@ try {
     },
   );
 
+  await step(
+    'storage used: per machine, per session, per account',
+    async () => {
+      type Usage = {
+        hosts: { id: string; sessions: number; bytes: number }[];
+        total: number;
+      };
+      const usage = await web.req<Usage>('GET', '/api/me/usage');
+      const own = usage.hosts.find((h) => h.id === hostId());
+      assert.ok(own && own.sessions > 0 && own.bytes > 0, JSON.stringify(own));
+      const sum = usage.hosts.reduce((n, h) => n + h.bytes, 0);
+      assert.ok(usage.total >= sum, `total ${usage.total} >= hosts ${sum}`);
+
+      const session = await web.req<{ bytes: number }>('GET', firstBase());
+      assert.ok(session.bytes > 0 && session.bytes <= own.bytes);
+
+      await assert.rejects(web.req('GET', '/api/admin/users'), /403/);
+      const users = await admin.req<{ name: string; bytes: number }[]>(
+        'GET',
+        '/api/admin/users',
+      );
+      assert.equal(
+        users.find((u) => u.name === 'alice')?.bytes,
+        usage.total,
+        'the admin sees the same account total',
+      );
+    },
+  );
+
   await step('admins manage members; disabled users lose access', async () => {
     type Member = { id: string; name: string; role: string; self: boolean };
     const members = () => admin.req<Member[]>('GET', '/api/admin/users');
