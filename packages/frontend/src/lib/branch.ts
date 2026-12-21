@@ -70,6 +70,8 @@ export function activeBranch(
 
 export interface Prompt {
   entryId: string;
+  /** Position in the session, loaded or not: places it among the rendered entries. */
+  seq: number;
   index: number;
   text: string;
   startedAt: string;
@@ -97,7 +99,7 @@ export function promptsOf(branch: EntryRow[]): Prompt[] {
   const prompts: Prompt[] = [];
   // The prompt whose run the following entries belong to; none across a gap (not loaded yet).
   let open: Prompt | null = null;
-  branch.forEach(({ entry }, i) => {
+  branch.forEach(({ entry, seq }, i) => {
     if (gapBefore(branch, i) && open) {
       open.endedAt = null;
       open = null;
@@ -105,6 +107,7 @@ export function promptsOf(branch: EntryRow[]): Prompt[] {
     if (entry.message?.role === 'user') {
       open = {
         entryId: entry.id,
+        seq,
         index: prompts.length + 1,
         text: promptText(entry.message.content),
         startedAt: entry.timestamp,
@@ -128,24 +131,19 @@ export function allPrompts(
   index: Iterable<EntryRow>,
   loaded: Map<string, EntryRow>,
 ): Prompt[] {
-  const seqOf = new Map(branch.map((r) => [r.entry.id, r.seq]));
   const unloaded = [...index]
     .filter((r) => !loaded.has(r.entry.id) && r.entry.message?.role === 'user')
-    .map((r) => ({
-      seq: r.seq,
-      prompt: {
+    .map(
+      (r): Prompt => ({
         entryId: r.entry.id,
+        seq: r.seq,
         index: 0,
         text: promptText(r.entry.message?.content),
         startedAt: r.entry.timestamp,
         endedAt: null,
-      } satisfies Prompt,
-    }));
-  const onBranch = promptsOf(branch).map((prompt) => ({
-    seq: seqOf.get(prompt.entryId) ?? 0,
-    prompt,
-  }));
-  return [...unloaded, ...onBranch]
+      }),
+    );
+  return [...unloaded, ...promptsOf(branch)]
     .sort((a, b) => a.seq - b.seq)
-    .map(({ prompt }, i) => ({ ...prompt, index: i + 1 }));
+    .map((prompt, i) => ({ ...prompt, index: i + 1 }));
 }

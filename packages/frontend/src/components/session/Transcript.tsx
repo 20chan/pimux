@@ -166,6 +166,7 @@ export function Transcript({
           )}
           <div
             id={entryAnchor(row.entry.id)}
+            data-seq={row.seq}
             className="scroll-mt-[calc(var(--header-height)+var(--session-bar-height)+0.5rem)]"
           >
             <EntryView

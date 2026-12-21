@@ -4,9 +4,29 @@ import type { Prompt } from '#/lib/branch';
 import { formatDateShortTime, formatDuration } from '#/lib/utils';
 import { entryAnchor, viewTop } from './Transcript';
 
+/** Seq of the last rendered entry whose top passed `line`, or of the first one if none has. */
+function seqAtLine(line: number) {
+  const rendered = document.querySelectorAll<HTMLElement>('[data-seq]');
+  // Entries render in seq order, so their tops rise monotonically: binary search.
+  let lo = 0;
+  let hi = rendered.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (rendered[mid].getBoundingClientRect().top <= line) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  const at = rendered[Math.max(0, lo - 1)];
+  return at ? Number(at.dataset.seq) : null;
+}
+
 /**
- * The prompt being read: the last one whose start passed just under the header. At the end of the
- * page later prompts can't scroll that far up, so there the picked (or last visible) prompt wins.
+ * The prompt being read: the last one starting at or before the entry under the header. By seq,
+ * not by its own element, so a prompt that isn't loaded yet (above a gap) still counts. At the end
+ * of the page later prompts can't scroll that far up, so there the picked (or last visible) prompt
+ * wins.
  */
 function useCurrentPrompt(
   prompts: Prompt[],
@@ -17,18 +37,19 @@ function useCurrentPrompt(
   const update = useRef(() => {});
   update.current = () => {
     const headerBottom = viewTop();
+    const seq = seqAtLine(headerBottom + 24);
+    let found = prompts[0]?.entryId ?? null;
+    for (const p of prompts) {
+      if (seq !== null && p.seq <= seq) {
+        found = p.entryId;
+      }
+    }
     const tops = prompts.map((p) => ({
       id: p.entryId,
       top:
         document.getElementById(entryAnchor(p.entryId))?.getBoundingClientRect()
           .top ?? Number.POSITIVE_INFINITY,
     }));
-    let found = tops[0]?.id ?? null;
-    for (const t of tops) {
-      if (t.top <= headerBottom + 24) {
-        found = t.id;
-      }
-    }
     const el = document.documentElement;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 2) {
       const visible = tops.filter(
