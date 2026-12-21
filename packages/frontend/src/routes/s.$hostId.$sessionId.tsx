@@ -46,7 +46,7 @@ function RouteComponent() {
   const branch = useActiveBranch(stream);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the stream mutates; version marks changes
   const prompts = useMemo(
-    () => allPrompts(branch, stream.prompts.values(), stream.oldestSeq),
+    () => allPrompts(branch, stream.prompts.values(), stream.entries),
     [branch, stream.version],
   );
   const loadPrompt = async (entryId: string) => {

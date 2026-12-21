@@ -131,16 +131,61 @@ test('all prompts: older ones from the index, then the loaded branch, numbered a
     user('c', 30, 'third'),
   ];
   assert.deepEqual(
-    allPrompts(loaded, index, 30).map((p) => [
-      p.index,
-      p.entryId,
-      p.text,
-      p.endedAt,
-    ]),
+    allPrompts(loaded, index, new Map(loaded.map((r) => [r.entry.id, r]))).map(
+      (p) => [p.index, p.entryId, p.text, p.endedAt],
+    ),
     [
       [1, 'a', 'first', null],
       [2, 'b', 'second', null],
       [3, 'c', 'third', 't31'],
+    ],
+  );
+});
+
+test('all prompts after a jump to an early prompt: the gap in the middle keeps its prompts', () => {
+  const entry = (
+    id: string,
+    seq: number,
+    parentId: string | null,
+    role: string,
+  ): EntryRow => ({
+    seq,
+    entry: {
+      type: 'message',
+      id,
+      parentId,
+      timestamp: `t${seq}`,
+      message: { role, content: id },
+    },
+  });
+  // Loaded: the first prompt with its reply (the jump), and the last prompt (the tail).
+  // Prompts 2 and 3 are in between, known only from the index.
+  const loaded = new Map(
+    [
+      entry('p1', 1, null, 'user'),
+      entry('r1', 2, 'p1', 'assistant'),
+      entry('p4', 9, 'r3', 'user'),
+      entry('r4', 10, 'p4', 'assistant'),
+    ].map((r) => [r.entry.id, r]),
+  );
+  const branch = activeBranch(loaded, null);
+  const index = [
+    entry('p1', 1, null, 'user'),
+    entry('p2', 4, 'r1', 'user'),
+    entry('p3', 7, 'x', 'user'),
+    entry('p4', 9, 'r3', 'user'),
+  ];
+  assert.deepEqual(
+    allPrompts(branch, index, loaded).map((p) => [
+      p.index,
+      p.entryId,
+      p.endedAt,
+    ]),
+    [
+      [1, 'p1', null],
+      [2, 'p2', null],
+      [3, 'p3', null],
+      [4, 'p4', 't10'],
     ],
   );
 });

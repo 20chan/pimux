@@ -379,6 +379,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-21 · UI · Jumping to an early prompt: the prompt list kept only loaded prompts plus those older than the oldest loaded one, so the middle vanished and numbers shifted; now "not loaded" is per entry. The transcript re-pinned to the end in the frame the jump's page rendered (scroll event not yet delivered), leaving the gap unreachable; it now checks the scroll position before following the end. A prompt whose run reaches a gap shows no duration.
 - 2026-12-21 · M5 · Importing a session from disk goes in ~4 MB pages (`readSession` `start`/`next`): files over the 32 MB frame limit failed with "too large to import". A failed first import is rolled back. e2e step with a 36 MB file.
 - 2026-12-19 · docs · README previews retaken (cards on phones, header search, /pimux); README: navigator/table/filters/⌘K/hide, prompt list, machines page naming, revoke and re-pair. Example domain pimux.example.com.
 - 2026-12-19 · plugin · pi command renamed `/agg` → `/pimux` (status bar `pimux ●`). Terminal pi need `/reload`.

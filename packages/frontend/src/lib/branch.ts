@@ -95,45 +95,57 @@ function promptText(content: unknown): string {
 
 export function promptsOf(branch: EntryRow[]): Prompt[] {
   const prompts: Prompt[] = [];
-  for (const { entry } of branch) {
+  // The prompt whose run the following entries belong to; none across a gap (not loaded yet).
+  let open: Prompt | null = null;
+  branch.forEach(({ entry }, i) => {
+    if (gapBefore(branch, i) && open) {
+      open.endedAt = null;
+      open = null;
+    }
     if (entry.message?.role === 'user') {
-      prompts.push({
+      open = {
         entryId: entry.id,
         index: prompts.length + 1,
         text: promptText(entry.message.content),
         startedAt: entry.timestamp,
         endedAt: entry.timestamp,
-      });
-    } else if (prompts.length > 0 && entry.timestamp) {
-      (prompts.at(-1) as Prompt).endedAt = entry.timestamp;
+      };
+      prompts.push(open);
+    } else if (open && entry.timestamp) {
+      open.endedAt = entry.timestamp;
     }
-  }
+  });
   return prompts;
 }
 
 /**
- * Prompts of the whole session: the loaded part from the active branch, older ones from the prompt
- * index (`seq` below what's loaded; the branch is unknown there, so every older prompt is listed).
+ * Prompts of the whole session: loaded ones from the active branch, the rest from the prompt
+ * index. A jump to an early prompt leaves a gap in the middle, so "not loaded" is per entry, not
+ * "older than what's loaded". An unloaded prompt's branch is unknown, so it is always listed.
  */
 export function allPrompts(
   branch: EntryRow[],
   index: Iterable<EntryRow>,
-  oldestSeq: number,
+  loaded: Map<string, EntryRow>,
 ): Prompt[] {
-  const older = [...index]
-    .filter((r) => r.seq < oldestSeq && r.entry.message?.role === 'user')
-    .sort((a, b) => a.seq - b.seq)
-    .map(
-      (r): Prompt => ({
+  const seqOf = new Map(branch.map((r) => [r.entry.id, r.seq]));
+  const unloaded = [...index]
+    .filter((r) => !loaded.has(r.entry.id) && r.entry.message?.role === 'user')
+    .map((r) => ({
+      seq: r.seq,
+      prompt: {
         entryId: r.entry.id,
         index: 0,
         text: promptText(r.entry.message?.content),
         startedAt: r.entry.timestamp,
         endedAt: null,
-      }),
-    );
-  return [...older, ...promptsOf(branch)].map((p, i) => ({
-    ...p,
-    index: i + 1,
+      } satisfies Prompt,
+    }));
+  const onBranch = promptsOf(branch).map((prompt) => ({
+    seq: seqOf.get(prompt.entryId) ?? 0,
+    prompt,
   }));
+  return [...unloaded, ...onBranch]
+    .sort((a, b) => a.seq - b.seq)
+    .map(({ prompt }, i) => ({ ...prompt, index: i + 1 }));
 }

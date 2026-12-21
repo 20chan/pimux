@@ -73,29 +73,40 @@ export function Transcript({
   const root = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const sticky = useRef(true);
+  const lastTop = useRef(0);
+  // Only the reader scrolling up unpins: our own scrollToEnd's event can arrive after an image
+  // grew the page, and must not read as "left the end". Also run before following the end, since
+  // a jump to a prompt can land in the same frame as the page growing, before its scroll event.
+  const follow = () => {
+    const el = document.documentElement;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_PX) {
+      sticky.current = true;
+    } else if (el.scrollTop < lastTop.current) {
+      sticky.current = false;
+    }
+    lastTop.current = el.scrollTop;
+    return sticky.current;
+  };
+  const toEnd = () => {
+    scrollToEnd();
+    lastTop.current = document.documentElement.scrollTop;
+  };
   // The entry at the top of the view and where it was: kept in place when messages load above it.
   const anchor = useRef<{ id: string; top: number } | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new session starts pinned to the end
   useEffect(() => {
     sticky.current = true;
   }, [stream]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follow and toEnd only touch refs
   useEffect(() => {
-    let lastTop = document.documentElement.scrollTop;
+    lastTop.current = document.documentElement.scrollTop;
     const onScroll = () => {
-      const el = document.documentElement;
-      // Only the reader scrolling up unpins: our own scrollToEnd's event can arrive after an image
-      // grew the page, and must not read as "left the end".
-      if (el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_PX) {
-        sticky.current = true;
-      } else if (el.scrollTop < lastTop) {
-        sticky.current = false;
-      }
-      lastTop = el.scrollTop;
+      follow();
       anchor.current = findAnchor();
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     // Images and highlighted code grow the page after the render that added them.
-    const observer = new ResizeObserver(() => sticky.current && scrollToEnd());
+    const observer = new ResizeObserver(() => follow() && toEnd());
     if (root.current) {
       observer.observe(root.current);
     }
@@ -114,8 +125,8 @@ export function Transcript({
   }, [stream]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll on every change
   useLayoutEffect(() => {
-    if (sticky.current) {
-      scrollToEnd();
+    if (follow()) {
+      toEnd();
     } else if (anchor.current) {
       const moved = document
         .getElementById(anchor.current.id)
