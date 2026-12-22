@@ -3,6 +3,7 @@ import type { Prompt } from '#/lib/branch';
 import type { PiEntry, PiMessage, ToolProgress } from '#/lib/dtos';
 import { formatDuration, formatTime } from '#/lib/utils';
 import { ContentBlocks } from './ContentBlocks';
+import { FoldedPrompt } from './FoldedPrompt';
 import { ForkButton } from './ForkButton';
 import { Markdown } from './Markdown';
 import { TaggedPromptView, taggedOf } from './TaggedPromptView';
@@ -54,11 +55,13 @@ export function MessageView({
           )}
           <div className="p-2 bg-fg/10 border-l-2 border-muted">
             {entryId && <ForkButton entryId={entryId} />}
-            {tagged ? (
-              <TaggedPromptView tagged={tagged} />
-            ) : (
-              <ContentBlocks content={message.content} />
-            )}
+            <FoldedPrompt>
+              {tagged ? (
+                <TaggedPromptView tagged={tagged} />
+              ) : (
+                <ContentBlocks content={message.content} />
+              )}
+            </FoldedPrompt>
           </div>
         </div>
       );

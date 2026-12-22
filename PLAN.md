@@ -386,6 +386,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-22 · UI · Prompts taller than 6 lines (any: typed, widget sends, agent messages) show folded with a fade and "show all" / "fold" (`FoldedPrompt`, measured with a ResizeObserver, `6lh`).
 - 2026-12-22 · widgets · Wide widgets: the session's right pane may widen to 65% of the window (per-pane limits in `usePaneWidth`), and ⤢ on a widget's bar opens it on its own page `/s/$hostId/$sessionId/w/$widgetId` (full width, back link, sends still to the session). Previewed with an sl2-style HUD editor.
 - 2026-12-22 · docs · README previews regenerated in the deployed theme's font (Maple Mono).
 - 2026-12-22 · docs · README: widgets (presence, errors, versions, `widget_read`, cards) and agents on other machines, previews regenerated with a widget (pinned + inline, two people) and an agent-started session; the lost `## Hosting` heading restored. Fixes the capture found: widget frames crashed the page on plain HTTP (`crypto.randomUUID` is secure-context only; now `getRandomValues`); the machines page is wider so five buttons stay on one row.
