@@ -229,7 +229,14 @@ Environment=PATH=%h/.pi/agent/bin:%h/.local/bin:/usr/local/bin:/usr/bin
 WantedBy=default.target
 ```
 
-`systemctl --user enable --now pi-agg`. Sessions it started stop when it stops.
+`systemctl --user enable --now pi-agg`.
+
+Sessions the daemon started keep running when it stops or restarts (an update, a crash): each pi
+runs under a small keeper process that holds it, in a systemd scope of its own (`pimux-pi-*`), and
+the next daemon takes them back, with any dialog still open. Stop a session from the web; stopping
+the daemon alone doesn't. Without systemd (or with `PI_AGG_SCOPE=0`) keepers are only detached
+from the daemon, which survives a daemon restarted by hand but not a service manager that kills
+the daemon's whole process group.
 
 ## Widgets
 

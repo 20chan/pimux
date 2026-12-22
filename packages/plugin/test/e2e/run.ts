@@ -15,6 +15,7 @@ import {
   sleep,
   startPi,
   startServer,
+  stopKept,
   Web,
   waitFor,
 } from './harness.ts';
@@ -837,8 +838,8 @@ try {
       ),
     ]);
 
-  await step('daemon connects', async () => {
-    daemon = spawn(
+  const startDaemon = () => {
+    const d = spawn(
       process.execPath,
       [
         HOST_ENTRY,
@@ -859,16 +860,23 @@ try {
           PI_AGG_PI_BIN: join(process.env.HOME ?? '', '.pi/agent/bin/pi'),
           // The sync step below has its own machine; here it would import files mid-test.
           PI_AGG_SYNC: '0',
+          // Keepers detached only: the tests make no systemd scopes on the machine.
+          PI_AGG_SCOPE: '0',
         },
       },
     );
-    daemon.stdout?.on('data', (d) => (daemonLog += d));
-    daemon.stderr?.on('data', (d) => (daemonLog += d));
-    await waitFor('daemon online', async () =>
-      (
-        await web.req<{ id: string; daemon: boolean }[]>('GET', '/api/hosts')
-      ).some((h) => h.id === hostId() && h.daemon),
-    );
+    d.stdout?.on('data', (chunk) => (daemonLog += chunk));
+    d.stderr?.on('data', (chunk) => (daemonLog += chunk));
+    return d;
+  };
+  const daemonOnline = async () =>
+    (
+      await web.req<{ id: string; daemon: boolean }[]>('GET', '/api/hosts')
+    ).some((h) => h.id === hostId() && h.daemon);
+
+  await step('daemon connects', async () => {
+    daemon = startDaemon();
+    await waitFor('daemon online', daemonOnline);
   });
 
   await step('spawn rejects a missing cwd', async () => {
@@ -1180,6 +1188,41 @@ try {
       assert.deepEqual(
         await piProcessesIn(dirs?.cwd as string, new Set()),
         before,
+      );
+    },
+  );
+
+  await step(
+    'a daemon restart leaves its sessions running and takes them back',
+    async () => {
+      await waitFor('idle', async () => !(await get()).live?.busy);
+      await web.req('POST', `${managedBase()}/prompt`, {
+        text: '/asktest',
+        deliverAs: 'followUp',
+      });
+      const request = await waitFor(
+        'dialog',
+        async () => (await get()).uiRequest,
+      );
+
+      daemon?.kill('SIGTERM');
+      await waitFor('daemon gone', async () => !(await daemonOnline()));
+      await sleep(1500);
+      assert.ok((await get()).connected, 'the session outlives its daemon');
+
+      daemon = startDaemon();
+      await waitFor('daemon back', daemonOnline);
+      // The new daemon answers the dialog the old one saw open.
+      await web.req('POST', `${managedBase()}/ui`, {
+        requestId: request.id,
+        response: { confirmed: true },
+      });
+      await waitFor('answer', async () =>
+        (await managedTexts()).some(([, , t]) => t === 'answer: true'),
+      );
+      await waitFor(
+        'dialog closed',
+        async () => (await get()).uiRequest === null,
       );
     },
   );
@@ -1908,6 +1951,7 @@ try {
   });
 } finally {
   daemon?.kill('SIGTERM');
+  await stopKept(dirs?.agentDir);
   pi?.stop();
   server.proc.kill();
   llm.close();

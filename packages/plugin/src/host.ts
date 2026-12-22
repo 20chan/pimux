@@ -1,5 +1,13 @@
 #!/usr/bin/env node
-import { readdir, stat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import {
+  mkdir,
+  readdir,
+  readFile,
+  stat,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { homedir, hostname } from 'node:os';
 import { extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,10 +47,30 @@ const SYNC_EVERY_MS = (Number(process.env.PI_AGG_SYNC_EVERY) || 300) * 1000;
 const SYNC_FIRST_MS = Math.min(60_000, SYNC_EVERY_MS);
 
 interface Managed {
+  /** Set once its keeper answered; records may arrive before (a reattach replays open dialogs). */
   rpc: RpcProcess;
   sessionId: string;
   sessionFile?: string;
   dialogs: Map<string, UiRequest>;
+}
+
+/** Where the keepers of the daemon's pi put their sockets (`keeper.ts`). */
+const runDir = () => join(agentDir(), 'pimux', 'run');
+
+/**
+ * The daemon's id, the same across restarts: the pi it started carry it (PI_AGG_DAEMON, the server's `managedBy`), so
+ * the next daemon process is theirs too.
+ */
+async function daemonId() {
+  const file = join(agentDir(), 'pimux', 'daemon-id');
+  const saved = (await readFile(file, 'utf8').catch(() => '')).trim();
+  if (saved) {
+    return saved;
+  }
+  const id = randomUUID();
+  await mkdir(join(agentDir(), 'pimux'), { recursive: true, mode: 0o700 });
+  await writeFile(file, `${id}\n`);
+  return id;
 }
 
 const pluginEntry = fileURLToPath(
@@ -82,7 +110,8 @@ class HostDaemon {
     );
   }
 
-  start() {
+  async start() {
+    await this.reattach();
     this.connection.start();
     this.widgets.start();
     if (SYNC) {
@@ -101,7 +130,49 @@ class HostDaemon {
     }
     this.widgets.stop();
     this.connection.stop();
-    await Promise.all([...this.managed].map((m) => m.rpc.stop()));
+    // The sessions keep running (their keepers hold them); the next daemon attaches again.
+    for (const m of this.managed) {
+      m.rpc.detach();
+    }
+  }
+
+  /** Takes back the pi a previous daemon process started (still running under their keepers). */
+  private async reattach() {
+    const dir = runDir();
+    for (const name of await readdir(dir).catch(() => [] as string[])) {
+      if (!name.endsWith('.sock')) {
+        continue;
+      }
+      const socket = join(dir, name);
+      const m = { sessionId: '', dialogs: new Map() } as Managed;
+      try {
+        m.rpc = await RpcProcess.attach(socket, (record) =>
+          this.onRecord(m, record),
+        );
+        this.adopt(m);
+        await this.refresh(m);
+        this.managed.add(m);
+        console.log(`[pi-agg] took back session ${m.sessionId}`);
+      } catch {
+        // Its keeper is gone (the machine restarted, it was killed): a stale socket.
+        m.rpc?.detach();
+        await unlink(socket).catch(() => {});
+      }
+    }
+  }
+
+  /** What happens when a managed pi exits: the server hears its dialogs closed. */
+  private adopt(m: Managed) {
+    void m.rpc.exited.then(() => {
+      this.managed.delete(m);
+      for (const requestId of m.dialogs.keys()) {
+        this.connection.send({
+          type: 'ui_closed',
+          sessionId: m.sessionId,
+          requestId,
+        });
+      }
+    });
   }
 
   /** After a reconnect the server has forgotten open dialogs. */
@@ -243,7 +314,7 @@ class HostDaemon {
         }
       }
       if (!force) {
-        const own = new Set([...this.managed].map((m) => m.rpc.proc.pid));
+        const own = new Set([...this.managed].map((m) => m.rpc.pid));
         const others = await piProcessesIn(cwd, own);
         if (others.length > 0) {
           throw new Error(
@@ -253,7 +324,8 @@ class HostDaemon {
       }
     }
 
-    const rpc = new RpcProcess(
+    const m = { sessionId: '', dialogs: new Map() } as Managed;
+    m.rpc = await RpcProcess.start(
       this.piBin,
       [
         '-e',
@@ -268,25 +340,16 @@ class HostDaemon {
           PI_AGG_DAEMON: this.connection.processId,
           PI_AGG_PLUGIN: pluginEntry,
         },
+        runDir: runDir(),
+        onRecord: (record) => this.onRecord(m, record),
       },
     );
-    const m: Managed = { rpc, sessionId: '', dialogs: new Map() };
-    rpc.onRecord = (record) => this.onRecord(m, record);
-    void rpc.exited.then(() => {
-      this.managed.delete(m);
-      for (const requestId of m.dialogs.keys()) {
-        this.connection.send({
-          type: 'ui_closed',
-          sessionId: m.sessionId,
-          requestId,
-        });
-      }
-    });
+    this.adopt(m);
 
     try {
       await this.refresh(m);
     } catch (e) {
-      rpc.proc.kill('SIGTERM');
+      await m.rpc.stop();
       throw e;
     }
     this.managed.add(m);
@@ -422,12 +485,14 @@ async function main(argv: string[]) {
     process.exit(1);
   }
 
+  const processId = await daemonId();
   const daemon = new HostDaemon(
     (d) =>
       new Connection({
         config,
         piVersion: 'daemon',
         daemon: true,
+        processId,
         onWelcome: () => d.onWelcome(),
         onMessage: (m) => void d.onMessage(m),
         onStatus: (status) => {
@@ -447,7 +512,7 @@ async function main(argv: string[]) {
       () => void daemon.shutdown().then(() => process.exit(0)),
     );
   }
-  daemon.start();
+  await daemon.start();
 }
 
 await main(process.argv.slice(2));

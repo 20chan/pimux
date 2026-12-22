@@ -18,6 +18,8 @@ export interface ConnectionOptions {
   config: Config;
   piVersion: string;
   daemon?: boolean;
+  /** Default: a new one. The daemon keeps one across restarts (its pi name it as their `managedBy`). */
+  processId?: string;
   managedBy?: string;
   onWelcome: () => void;
   onMessage: (message: ServerMessage) => void;
@@ -30,7 +32,7 @@ export interface ConnectionOptions {
  * `known` reply tells it which entries to resend, so nothing persistent is lost.
  */
 export class Connection {
-  readonly processId = randomUUID();
+  readonly processId: string;
   private ws: WebSocket | null = null;
   private retry = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -45,6 +47,7 @@ export class Connection {
 
   constructor(options: ConnectionOptions) {
     this.options = options;
+    this.processId = options.processId ?? randomUUID();
   }
 
   start() {

@@ -1,71 +1,216 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { connect, type Socket } from 'node:net';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export type RpcRecord = Record<string, unknown> & { type: string };
 
-/** A `pi --mode rpc` child process with id-correlated commands (docs/rpc.md). */
+const keeperEntry = fileURLToPath(
+  new URL(
+    `./keeper${extname(fileURLToPath(import.meta.url))}`,
+    import.meta.url,
+  ),
+);
+const START_TIMEOUT_MS = 30_000;
+
+/**
+ * Whether keepers start in a systemd scope of their own: a restart of the daemon's unit kills its whole cgroup, and
+ * the keepers must outlive it. Without systemd (or with PI_AGG_SCOPE=0) they start detached, which outlives the
+ * daemon's process group but not a unit's cgroup.
+ */
+function useScope() {
+  if (
+    process.env.PI_AGG_SCOPE === '0' ||
+    process.platform !== 'linux' ||
+    !process.env.XDG_RUNTIME_DIR
+  ) {
+    return false;
+  }
+  return (
+    spawnSync('systemd-run', ['--version'], { stdio: 'ignore' }).status === 0
+  );
+}
+
+/**
+ * A `pi --mode rpc` with id-correlated commands (docs/rpc.md), reached through its keeper (`keeper.ts`), so pi keeps
+ * running when the daemon stops: `start` launches one, `attach` takes one back after a restart.
+ */
 export class RpcProcess {
-  readonly proc: ChildProcess;
   readonly exited: Promise<number | null>;
-  onRecord: (record: RpcRecord) => void = () => {};
-  private buffer = '';
+  readonly socketPath: string;
+  /** pi's pid, from the keeper's hello. */
+  pid: number | undefined;
+  private onRecord: (record: RpcRecord) => void;
+  private socket: Socket;
+  private closed = false;
+  private detached = false;
   private stderrTail = '';
+  private hello: Promise<void>;
   private pending = new Map<
     string,
     { resolve: (r: RpcRecord) => void; reject: (e: Error) => void }
   >();
 
-  constructor(
-    command: string,
-    args: string[],
-    options: { cwd: string; env: NodeJS.ProcessEnv },
+  private constructor(
+    socket: Socket,
+    socketPath: string,
+    onRecord: (record: RpcRecord) => void,
   ) {
-    this.proc = spawn(command, ['--mode', 'rpc', ...args], {
-      cwd: options.cwd,
-      env: options.env,
-      stdio: ['pipe', 'pipe', 'pipe'],
+    this.socket = socket;
+    this.socketPath = socketPath;
+    this.onRecord = onRecord;
+    let greeted: () => void = () => {};
+    this.hello = new Promise((resolve) => {
+      greeted = resolve;
     });
+    let exit: (code: number | null) => void = () => {};
+    this.exited = new Promise((resolve) => {
+      exit = resolve;
+    });
+    const finish = (code: number | null) => {
+      if (this.closed) {
+        return;
+      }
+      this.closed = true;
+      for (const { reject } of this.pending.values()) {
+        reject(
+          new Error(
+            `pi exited (${code}): ${this.stderrTail.trim().slice(-500)}`,
+          ),
+        );
+      }
+      this.pending.clear();
+      greeted();
+      exit(code);
+    };
     // Split on LF only: readline would also split on U+2028/2029 inside JSON strings.
-    this.proc.stdout?.on('data', (chunk: Buffer) => {
-      this.buffer += chunk.toString('utf8');
-      let index = this.buffer.indexOf('\n');
+    let buffer = '';
+    socket.on('data', (chunk: Buffer) => {
+      buffer += chunk.toString('utf8');
+      let index = buffer.indexOf('\n');
       while (index >= 0) {
-        const line = this.buffer.slice(0, index).replace(/\r$/, '');
-        this.buffer = this.buffer.slice(index + 1);
+        const line = buffer.slice(0, index).replace(/\r$/, '');
+        buffer = buffer.slice(index + 1);
         if (line) {
-          this.dispatch(line);
+          this.dispatch(line, greeted, finish);
         }
-        index = this.buffer.indexOf('\n');
+        index = buffer.indexOf('\n');
       }
     });
-    this.proc.stderr?.on('data', (chunk: Buffer) => {
-      this.stderrTail = (this.stderrTail + chunk.toString('utf8')).slice(-4000);
+    socket.on('error', () => socket.destroy());
+    // The keeper is gone without saying pi exited (killed): so is pi.
+    socket.on('close', () => {
+      if (!this.detached) {
+        finish(null);
+      }
     });
-    this.exited = new Promise((resolve) => {
-      this.proc.on('exit', (code) => {
-        for (const { reject } of this.pending.values()) {
-          reject(
-            new Error(
-              `pi exited (${code}): ${this.stderrTail.trim().slice(-500)}`,
-            ),
-          );
-        }
-        this.pending.clear();
-        resolve(code);
+  }
+
+  /** Starts pi under a new keeper whose socket goes in `runDir`. */
+  static async start(
+    command: string,
+    args: string[],
+    options: {
+      cwd: string;
+      env: NodeJS.ProcessEnv;
+      runDir: string;
+      onRecord: (record: RpcRecord) => void;
+    },
+  ): Promise<RpcProcess> {
+    await mkdir(options.runDir, { recursive: true, mode: 0o700 });
+    const id = randomUUID();
+    const socketPath = join(options.runDir, `${id}.sock`);
+    const keeper = [keeperEntry, socketPath, command, '--mode', 'rpc', ...args];
+    const launch = (scope: boolean) => {
+      const child = scope
+        ? spawn(
+            'systemd-run',
+            [
+              '--user',
+              '--scope',
+              '--quiet',
+              '--collect',
+              `--unit=pimux-pi-${id.slice(0, 8)}`,
+              process.execPath,
+              ...keeper,
+            ],
+            {
+              cwd: options.cwd,
+              env: options.env,
+              detached: true,
+              stdio: 'ignore',
+            },
+          )
+        : spawn(process.execPath, keeper, {
+            cwd: options.cwd,
+            env: options.env,
+            detached: true,
+            stdio: 'ignore',
+          });
+      child.unref();
+      return new Promise<void>((resolve, reject) => {
+        child.on('error', reject);
+        child.on('exit', (code) =>
+          reject(new Error(`pi's keeper exited (${code}) before it listened`)),
+        );
+        const started = Date.now();
+        const poll = setInterval(() => {
+          if (existsSync(socketPath)) {
+            clearInterval(poll);
+            resolve();
+          } else if (Date.now() - started > START_TIMEOUT_MS) {
+            clearInterval(poll);
+            child.kill();
+            reject(new Error("pi's keeper did not start"));
+          }
+        }, 50);
       });
-      this.proc.on('error', (e) => {
-        this.stderrTail += String(e);
-        resolve(null);
+    };
+    if (useScope()) {
+      try {
+        await launch(true);
+      } catch {
+        // No user systemd after all (no session bus): detached only.
+        await launch(false);
+      }
+    } else {
+      await launch(false);
+    }
+    return RpcProcess.attach(socketPath, options.onRecord);
+  }
+
+  /** Connects to a running keeper: its hello, then the dialogs pi still waits on, then all pi writes. */
+  static attach(
+    socketPath: string,
+    onRecord: (record: RpcRecord) => void,
+  ): Promise<RpcProcess> {
+    return new Promise((resolve, reject) => {
+      const socket = connect(socketPath);
+      const failed = (e: Error) => reject(e);
+      socket.once('error', failed);
+      socket.once('connect', () => {
+        socket.off('error', failed);
+        const rpc = new RpcProcess(socket, socketPath, onRecord);
+        void rpc.hello.then(() =>
+          rpc.closed
+            ? reject(
+                new Error(`pi exited: ${rpc.stderrTail.trim().slice(-500)}`),
+              )
+            : resolve(rpc),
+        );
       });
     });
   }
 
   get alive() {
-    return this.proc.exitCode === null && this.proc.signalCode === null;
+    return !this.closed;
   }
 
   write(record: Record<string, unknown>) {
-    this.proc.stdin?.write(`${JSON.stringify(record)}\n`);
+    this.socket.write(`${JSON.stringify(record)}\n`);
   }
 
   /** Resolves with `data` of a successful response; rejects on `success: false` or exit. */
@@ -92,19 +237,40 @@ export class RpcProcess {
     });
   }
 
-  /** Orderly shutdown (close stdin), then SIGTERM if pi doesn't exit. */
-  async stop(graceMs = 5000) {
-    this.proc.stdin?.end();
-    const timer = setTimeout(() => this.proc.kill('SIGTERM'), graceMs);
+  /** Orderly shutdown (the keeper closes pi's stdin, then SIGTERM if pi doesn't exit). */
+  async stop() {
+    if (this.closed) {
+      return;
+    }
+    this.write({ type: 'keeper_stop' });
     await this.exited;
-    clearTimeout(timer);
   }
 
-  private dispatch(line: string) {
+  /** Lets go of pi without stopping it: the daemon is going, the next one attaches again. */
+  detach() {
+    this.detached = true;
+    this.socket.end();
+  }
+
+  private dispatch(
+    line: string,
+    greeted: () => void,
+    finish: (code: number | null) => void,
+  ) {
     let record: RpcRecord;
     try {
       record = JSON.parse(line);
     } catch {
+      return;
+    }
+    if (record.type === 'keeper') {
+      this.pid = typeof record.pid === 'number' ? record.pid : undefined;
+      greeted();
+      return;
+    }
+    if (record.type === 'keeper_exit') {
+      this.stderrTail = String(record.stderr ?? '');
+      finish(typeof record.code === 'number' ? record.code : null);
       return;
     }
     if (record.type === 'response' && typeof record.id === 'string') {

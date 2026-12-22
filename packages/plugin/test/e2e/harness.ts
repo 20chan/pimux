@@ -336,3 +336,33 @@ export async function makeAgentDir(config: unknown) {
   await writeFile(join(agentDir, 'aggregator.json'), JSON.stringify(config));
   return { root, agentDir, cwd };
 }
+
+/** Stops the pi a host daemon left running under keepers (it no longer stops them when it exits). */
+export async function stopKept(agentDir: string | undefined) {
+  if (!agentDir) {
+    return;
+  }
+  const { readdir } = await import('node:fs/promises');
+  const { connect } = await import('node:net');
+  const dir = join(agentDir, 'pimux', 'run');
+  const sockets = (await readdir(dir).catch(() => [] as string[])).filter((n) =>
+    n.endsWith('.sock'),
+  );
+  await Promise.all(
+    sockets.map(
+      (name) =>
+        new Promise<void>((resolve) => {
+          const socket = connect(join(dir, name));
+          socket.on('error', () => resolve());
+          socket.on('close', () => resolve());
+          socket.on('connect', () =>
+            socket.write(`${JSON.stringify({ type: 'keeper_stop' })}\n`),
+          );
+          setTimeout(() => {
+            socket.destroy();
+            resolve();
+          }, 8000);
+        }),
+    ),
+  );
+}
