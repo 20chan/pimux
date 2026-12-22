@@ -1,3 +1,4 @@
+import { cn } from '@pi-aggregator/design';
 import { Box } from '@pi-aggregator/design/components';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -87,6 +88,35 @@ function HostRow({ host }: { host: HostSummary }) {
             <>
               <button
                 type="button"
+                // Same width either way (the labels are as long), green when agents may come in.
+                className={cn(
+                  buttonClass,
+                  'min-w-[16ch]',
+                  host.agents &&
+                    'border-green text-green hover:bg-green hover:text-bg',
+                )}
+                aria-pressed={host.agents}
+                title={
+                  host.agents
+                    ? 'Agents on your other machines may start and prompt sessions here (pimux_send). Click to block them.'
+                    : 'Agents on your other machines may not use this machine. Click to allow them to start and prompt sessions here (pimux_send).'
+                }
+                disabled={agents.isPending}
+                onClick={() => {
+                  if (
+                    host.agents ||
+                    confirm(
+                      `Let agents on your other machines start pi on "${host.name}" and prompt its sessions? They act with that pi's tools, as you would from the web.`,
+                    )
+                  ) {
+                    agents.mutate();
+                  }
+                }}
+              >
+                {host.agents ? 'agents allowed' : 'agents blocked'}
+              </button>
+              <button
+                type="button"
                 className={buttonClass}
                 aria-expanded={sharing}
                 onClick={() => setSharing(!sharing)}
@@ -119,32 +149,6 @@ function HostRow({ host }: { host: HostSummary }) {
             </>
           )}
         </span>
-      )}
-      {owner && !revoked && name === null && (
-        <div className="w-full pl-5 text-sm">
-          <label
-            className="inline-flex flex-row items-center gap-1.5 cursor-pointer select-none"
-            title="Agents on your other machines may start and prompt sessions here (pimux_send)"
-          >
-            <input
-              type="checkbox"
-              className="size-4 cursor-pointer"
-              checked={host.agents}
-              disabled={agents.isPending}
-              onChange={() => {
-                if (
-                  host.agents ||
-                  confirm(
-                    `Let agents on your other machines start pi on "${host.name}" and prompt its sessions? They act with that pi's tools, as you would from the web.`,
-                  )
-                ) {
-                  agents.mutate();
-                }
-              }}
-            />
-            agents on my other machines can start sessions here
-          </label>
-        </div>
       )}
       {widgets && (
         <div className="w-full">
