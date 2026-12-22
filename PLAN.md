@@ -386,6 +386,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-22 · UI · "Working"/running is yellow again, with the theme's yellow now `#7f6109` (was `#6f6c1b`); removed the temporary counter widget (its folder; the server hides it).
 - 2026-12-22 · agents+widgets · Roam parity (D23, D24): agent messages carry a sender block and show as cards, as do widget sends; one reply per message even where agents are blocked; per-session inbox (open / replies, user migration `SessionInbox`); `pimux_stop`; Esc stops waiting; deduplicated, retried sends; no mutual wait. Widgets: `widget_read`, `watch(state, { pending })`, pinned frames kept loaded. Titles of agent-started sessions read "<host> agent: …". e2e: sender block, inbox, replies with agents blocked (two, then refused), stop, widget_read; C#: dedup, sender block escaping; browser check of cards, inbox, pending, kept frames. Left: none of the list (agent `@` mentions and person-made widgets were not asked).
 - 2026-12-22 · M5 · Fix: a daemon spawn could fail with ECONNREFUSED (the keeper's socket file exists from bind, a moment before listen) and leave an unattached keeper; `attachListening` retries refused connects until the start deadline. Seen on 5ml-pc; unit test for the gap.
 - 2026-12-22 · agents · A plugin from before `from` still nests what it starts: the server takes the calling connection's only top-level session. Linked the first remote test session (5ml-pc) to its caller by hand.

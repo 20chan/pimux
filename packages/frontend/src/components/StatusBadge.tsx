@@ -7,7 +7,7 @@ export function StatusBadge({ status }: { status: RowStatus }) {
     <span
       className={cn(
         'inline-flex items-center gap-1 px-1.5 text-xs leading-5 border whitespace-nowrap',
-        status === 'working' && 'border-blue text-blue font-bold',
+        status === 'working' && 'border-yellow text-yellow font-bold',
         status === 'needs input' && 'border-red text-red font-bold',
         status === 'idle' && 'border-green text-green',
         (status === 'offline' || status === 'on disk') &&

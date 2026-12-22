@@ -2,7 +2,7 @@ import { cn } from '@pi-aggregator/design';
 import type { RowStatus } from '#/lib/sessionRows';
 
 const COLOR: Record<RowStatus, string> = {
-  working: 'bg-blue',
+  working: 'bg-yellow',
   'needs input': 'bg-red',
   idle: 'bg-green',
   offline: 'bg-muted/60',

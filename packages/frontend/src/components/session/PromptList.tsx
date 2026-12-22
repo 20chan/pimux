@@ -194,7 +194,7 @@ export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
                 </span>
                 <span className="ml-auto">
                   {running ? (
-                    <span className="text-blue">running…</span>
+                    <span className="text-yellow">running…</span>
                   ) : (
                     p.endedAt &&
                     formatDuration(

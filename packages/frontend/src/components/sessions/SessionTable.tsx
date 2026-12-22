@@ -138,7 +138,7 @@ function StatusCell({ status }: { status: RowStatus }) {
     <span
       className={cn(
         'flex items-center gap-1.5 text-xs',
-        status === 'working' && 'text-blue',
+        status === 'working' && 'text-yellow',
         status === 'needs input' && 'text-red',
       )}
     >
