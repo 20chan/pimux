@@ -52,7 +52,12 @@ export function WidgetFrame({
   const [ready, setReady] = useState(false);
   const [height, setHeight] = useState(160);
   // This frame's id for presence and widget_run: one per mount, a new version is a new frame.
-  const [frameId] = useState(() => crypto.randomUUID());
+  // Not crypto.randomUUID: that exists only on secure pages (HTTPS, localhost), and pimux may be served over plain HTTP.
+  const [frameId] = useState(() =>
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+      b.toString(16).padStart(2, '0'),
+    ).join(''),
+  );
   const presenceValue = useRef<string | null>(null);
   const reported = useRef(new Set<string>());
   const pendingErrors = useRef<string[]>([]);

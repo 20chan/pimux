@@ -27,7 +27,10 @@ phone-friendly web app.
   terminal open. Prompting a closed session starts pi on it again in the background.
 - **Widgets**: the agent writes small HTML apps (a chart, a form, a checklist, a preview) that
   show in the web app, inline in the transcript or pinned as a tab, with state shared live between
-  you, your teammates and the agent. See [Widgets](#widgets).
+  you, your teammates and the agent, and who has them open. See [Widgets](#widgets).
+- **Agents on other machines**: an agent can start or prompt a pi on another of your machines
+  ("run the tests on the build server") and read its reply. Those sessions nest under the one
+  that started them. See [Agents on other machines](#agents-on-other-machines).
 - **Files and images**: attach images to prompts, see every image a session produced, and fetch
   files from the machine.
 - **Notifications**: install it as an app (PWA) and get push notifications when an agent
@@ -60,6 +63,26 @@ phone-friendly web app.
     <td><img src="docs/images/session-mobile.png" alt="A session on a phone" width="170"></td>
   </tr>
 </table>
+
+### Widgets
+
+A rollout checklist the agent wrote, pinned beside its session: who has it open, what is done and
+by whom (the build server's agent ticked the smoke tests).
+
+<table>
+  <tr><th>Desktop</th><th>Mobile</th></tr>
+  <tr>
+    <td><img src="docs/images/widgets-desktop.png" alt="A widget pinned beside a session on desktop" width="600"></td>
+    <td><img src="docs/images/widgets-mobile.png" alt="A widget inline in a session on a phone" width="170"></td>
+  </tr>
+</table>
+
+### Agents on other machines
+
+The session the rollout's agent started on the build server, nested under it, with the message
+it got.
+
+<img src="docs/images/agents-desktop.png" alt="A session another agent started on another machine" width="600">
 
 ### Machines
 
@@ -251,10 +274,22 @@ A widget is an HTML file the agent writes with its normal tools; the plugin uplo
   machine's global widgets and its project's. Each save is a version; step through them on the
   widget's bar.
 - **Shared state:** `pi.state` in the widget's script is one JSON object on the server, live for
-  everyone who has it open (changes by others show at once). The agent reads and changes it with
+  everyone who has it open (changes by others show at once; `watch(state, { pending })` says
+  whether this frame's own change is saved yet). The agent reads and changes it with
   `widget_state` and `widget_set_state`.
-- **Talking to the agent:** `pi.send(value)` sends a prompt from the person who clicked,
-  `<widget-send widget="…" version="…">` with the value.
+- **Who has it open:** `pi.presence` lists the people with it open now, each with a live value
+  their frame set (what they are editing, say); the widget's bar shows "2 open". The agent sees
+  them with `widget_frames`, and `widget_run` runs code in one person's frame (what do they see,
+  click this for them).
+- **Talking to the agent:** `pi.send(value)` sends a prompt from the person who clicked, shown in
+  the transcript as a card with the widget, its version and the value.
+- **Errors:** what a widget hits in someone's browser (console errors, uncaught errors, blocked
+  resources) reaches the session's agent by itself; `widget_errors` lists them for the newest
+  version.
+- **Versions:** each save is a version, kept on the server; `widget_read` gives the agent any
+  version's HTML. Deleting a widget's folder hides it; writing the folder again brings it back.
+- **Where else:** pinned widgets stay loaded while other tabs show; machines → widgets lists every
+  widget of a machine.
 - **Isolation:** each widget runs in a sandboxed frame with an origin of its own: it can't read the
   login, call pimux's API, or touch the page or the machine. Reading a widget follows the machine's
   read access; changing its state or sending needs drive access.
@@ -268,7 +303,8 @@ machine is off; the agent's tools need the machine's pi connected.
 An agent can hand work to a pi on another of your machines: `pimux_hosts` lists them with their
 recent sessions, `pimux_send` starts a session in a folder there (or prompts an existing one) and
 waits for its reply, and `pimux_wait` picks up a reply that took longer. The other pi runs on its
-own machine with its own tools, so "run the tests on the Windows box" works from anywhere.
+own machine with its own tools, so "run the tests on the Windows box" works from anywhere. A
+session an agent started nests under the session that started it, folded, in the session lists.
 
 The other agent reads the prompt under a sender block naming the session it came from, and the
 web app shows it as a card ("from the agent of …"). Each message lets it reply once with
@@ -280,6 +316,7 @@ also take agents' messages only as replies to its own (info tab → agents). Onl
 can be reached, and every remote start, prompt, reply and stop is in the machine's audit log with
 the machine it came from.
 
+## Hosting
 
 `docker compose` runs two services:
 

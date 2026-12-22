@@ -75,7 +75,7 @@ function HostRow({ host }: { host: HostSummary }) {
               : 'never connected'}
       </span>
       {!revoked && name === null && (
-        <span className="flex flex-row flex-wrap gap-1">
+        <span className="ml-auto flex flex-row flex-wrap gap-1">
           <button
             type="button"
             className={buttonClass}

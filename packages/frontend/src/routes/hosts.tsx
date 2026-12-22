@@ -16,7 +16,7 @@ function RouteComponent() {
   useHostEvents();
 
   return (
-    <Page className="space-y-(--layout-gap) max-w-3xl">
+    <Page className="space-y-(--layout-gap) max-w-4xl">
       <PairingCard />
       <HostList hosts={hosts} />
     </Page>
