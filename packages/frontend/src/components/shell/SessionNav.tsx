@@ -18,12 +18,15 @@ const contains = (row: SessionRow, id: string | undefined): boolean =>
 function Item({
   row,
   depth,
+  parentHostId,
   current,
   open,
   toggle,
 }: {
   row: SessionRow;
   depth: number;
+  /** A child on another machine (started there by this session's agent) says which. */
+  parentHostId?: string;
   current: string | undefined;
   open: Set<string>;
   toggle: (id: string) => void;
@@ -65,6 +68,9 @@ function Item({
           <span
             className={cn('flex-1 truncate', depth > 0 && !on && 'text-muted')}
           >
+            {parentHostId && parentHostId !== row.hostId && (
+              <span className="text-muted">{row.hostName} · </span>
+            )}
             {row.label}
           </span>
           <span
@@ -85,6 +91,7 @@ function Item({
             key={child.id}
             row={child}
             depth={depth + 1}
+            parentHostId={row.hostId}
             current={current}
             open={open}
             toggle={toggle}

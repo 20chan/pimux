@@ -73,6 +73,28 @@ public record struct Session(
     await command.ExecuteNonQueryAsync();
   }
 
+  public static async Task SetInvokedBy(string userId, string id, string by) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE session SET invokedBy = $by WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$by", by);
+    await command.ExecuteNonQueryAsync();
+  }
+
+  // Session id → the session whose agent started it (pimux_send).
+  public static async Task<Dictionary<string, string>> InvokedBy(string userId) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT id, invokedBy FROM session WHERE invokedBy IS NOT NULL";
+    using var reader = await command.ExecuteReaderAsync();
+    var result = new Dictionary<string, string>();
+    while (reader.Read()) {
+      result[reader.GetString(0)] = reader.GetString(1);
+    }
+    return result;
+  }
+
   public static async Task<Session?> Get(string userId, string id) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();

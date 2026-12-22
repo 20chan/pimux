@@ -45,6 +45,11 @@ public static class AgentCalls {
         for (var i = 0; i < 120 && HostHub.Get(userId, sessionId) == null; i++) {
           await Task.Delay(250);
         }
+        // Once its row exists (its pi connected). Nests under the session that asked for it (the caller's own, never one it merely names).
+        if (Str(args, "from") is { } from && connection.sessionIds.ContainsKey(from) && from != sessionId) {
+          await Session.SetInvokedBy(userId, sessionId, from);
+        }
+        HostSocket.PublishHost(host.id, "session", sessionId);
         return await Prompt(connection, host, await Require(userId, host, sessionId), args);
       }
       case "agent.prompt": {

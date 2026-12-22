@@ -1995,6 +1995,15 @@ try {
       assert.match(started, /echo: hello from afar/);
       const remote = started.match(/session ([0-9a-f-]{36})/)?.[1] as string;
       assert.ok(remote && remote !== firstSession(), started);
+      const listed = await web.req<{ id: string; invokedBy?: string | null }[]>(
+        'GET',
+        '/api/sessions',
+      );
+      assert.equal(
+        listed.find((x) => x.id === remote)?.invokedBy,
+        firstSession(),
+        'the started session nests under the one that started it',
+      );
 
       before = await results();
       await prompt(send({ session: remote, text: 'and again' }));

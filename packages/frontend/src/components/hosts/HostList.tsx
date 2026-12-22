@@ -74,7 +74,7 @@ function HostRow({ host }: { host: HostSummary }) {
               : 'never connected'}
       </span>
       {!revoked && name === null && (
-        <span className="flex flex-row gap-1">
+        <span className="flex flex-row flex-wrap gap-1">
           <button
             type="button"
             className={buttonClass}
@@ -83,61 +83,68 @@ function HostRow({ host }: { host: HostSummary }) {
           >
             widgets
           </button>
+          {owner && (
+            <>
+              <button
+                type="button"
+                className={buttonClass}
+                aria-expanded={sharing}
+                onClick={() => setSharing(!sharing)}
+              >
+                share
+              </button>
+              <button
+                type="button"
+                className={buttonClass}
+                onClick={() => setName(host.name)}
+              >
+                rename
+              </button>
+              <button
+                type="button"
+                className={dangerButtonClass}
+                disabled={revoke.isPending}
+                onClick={() => {
+                  if (
+                    confirm(
+                      `Revoke "${host.name}"? Its pi processes disconnect now, and it disappears with its sessions. Pairing the machine again (/pimux login) brings both back.`,
+                    )
+                  ) {
+                    revoke.mutate();
+                  }
+                }}
+              >
+                revoke
+              </button>
+            </>
+          )}
         </span>
       )}
       {owner && !revoked && name === null && (
-        <span className="flex flex-row gap-1">
-          <button
-            type="button"
-            className={buttonClass}
-            aria-pressed={host.agents}
-            title="Let agents on your other machines start and prompt sessions here (pimux_send)"
-            disabled={agents.isPending}
-            onClick={() => {
-              if (
-                host.agents ||
-                confirm(
-                  `Let agents on your other machines start pi on "${host.name}" and prompt its sessions? They act with that pi's tools, as you would from the web.`,
-                )
-              ) {
-                agents.mutate();
-              }
-            }}
+        <div className="w-full pl-5 text-sm">
+          <label
+            className="inline-flex flex-row items-center gap-1.5 cursor-pointer select-none"
+            title="Agents on your other machines may start and prompt sessions here (pimux_send)"
           >
-            agents: {host.agents ? 'on' : 'off'}
-          </button>
-          <button
-            type="button"
-            className={buttonClass}
-            aria-expanded={sharing}
-            onClick={() => setSharing(!sharing)}
-          >
-            share
-          </button>
-          <button
-            type="button"
-            className={buttonClass}
-            onClick={() => setName(host.name)}
-          >
-            rename
-          </button>
-          <button
-            type="button"
-            className={dangerButtonClass}
-            disabled={revoke.isPending}
-            onClick={() => {
-              if (
-                confirm(
-                  `Revoke "${host.name}"? Its pi processes disconnect now, and it disappears with its sessions. Pairing the machine again (/pimux login) brings both back.`,
-                )
-              ) {
-                revoke.mutate();
-              }
-            }}
-          >
-            revoke
-          </button>
-        </span>
+            <input
+              type="checkbox"
+              className="size-4 cursor-pointer"
+              checked={host.agents}
+              disabled={agents.isPending}
+              onChange={() => {
+                if (
+                  host.agents ||
+                  confirm(
+                    `Let agents on your other machines start pi on "${host.name}" and prompt its sessions? They act with that pi's tools, as you would from the web.`,
+                  )
+                ) {
+                  agents.mutate();
+                }
+              }}
+            />
+            agents on my other machines can start sessions here
+          </label>
+        </div>
       )}
       {widgets && (
         <div className="w-full">

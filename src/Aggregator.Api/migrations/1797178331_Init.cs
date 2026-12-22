@@ -53,6 +53,7 @@ public static partial class Migrations {
   ];
 
   public static readonly Migration[] User = [
+    USER_INVOKED_BY,
     USER_WIDGET_ERRORS,
     USER_WIDGETS,
     USER_HIDDEN_SESSIONS,

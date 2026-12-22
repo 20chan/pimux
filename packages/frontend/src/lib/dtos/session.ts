@@ -32,6 +32,8 @@ export interface SessionSummary extends SessionState {
   hostId: string;
   hostName: string;
   parentSessionId: string | null;
+  /** The session whose agent started this one (pimux_send), maybe on another machine; only in the list. */
+  invokedBy?: string | null;
   runId: string | null;
   status: 'live' | 'offline';
   createdAt: string;

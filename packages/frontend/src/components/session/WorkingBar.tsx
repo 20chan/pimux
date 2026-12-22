@@ -32,7 +32,7 @@ export function WorkingBar({
   const start = since ? Math.min(new Date(since).getTime(), seenAt) : seenAt;
   return (
     <div
-      className="flex flex-row items-center gap-1.5 text-sm text-yellow font-bold py-0.5"
+      className="flex flex-row items-center gap-1.5 text-sm text-blue font-bold py-0.5"
       role="status"
     >
       <Loader2 size={14} className="animate-spin" />

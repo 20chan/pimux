@@ -46,7 +46,10 @@ export function statusOf(
   return s.live?.busy ? 'working' : 'idle';
 }
 
-/** Mirrored sessions (subagent children nested under their parent) plus unmirrored disk sessions. */
+/**
+ * Mirrored sessions (subagent children, and sessions an agent started with pimux_send, nested under the session that
+ * started them) plus unmirrored disk sessions.
+ */
 export function buildRows(
   hosts: HostSummary[],
   sessions: SessionSummary[],
@@ -73,9 +76,9 @@ export function buildRows(
 
   const roots: SessionRow[] = [];
   for (const row of rows.values()) {
-    const parent = row.summary?.parentSessionId
-      ? rows.get(row.summary.parentSessionId)
-      : undefined;
+    const parentId =
+      row.summary?.parentSessionId ?? row.summary?.invokedBy ?? undefined;
+    const parent = parentId ? rows.get(parentId) : undefined;
     (parent ? parent.subRows : roots).push(row);
   }
 

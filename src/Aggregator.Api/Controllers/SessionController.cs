@@ -20,12 +20,17 @@ public class SessionController: Controller {
       var byId = group.ToDictionary(h => h.host.id);
       var stats = await Session.PromptStats(group.Key);
       var hidden = await HiddenSession.Ids(group.Key);
+      var invokedBy = await Session.InvokedBy(group.Key);
       foreach (var session in await Session.List(group.Key, byId.Keys.ToArray())) {
-        if (hidden.Contains(session.id) || (session.parentSessionId != null && hidden.Contains(session.parentSessionId))) {
+        var by = invokedBy.GetValueOrDefault(session.id);
+        if (hidden.Contains(session.id) || (session.parentSessionId != null && hidden.Contains(session.parentSessionId))
+            || (by != null && hidden.Contains(by))) {
           continue;
         }
         var (host, level) = byId[session.hostId];
-        result.Add(Summary(host, session, level, stats.GetValueOrDefault(session.id)));
+        var summary = Summary(host, session, level, stats.GetValueOrDefault(session.id));
+        summary["invokedBy"] = by;
+        result.Add(summary);
       }
     }
     return Content(result.ToJsonString(), "application/json");

@@ -221,9 +221,14 @@ export default function aggregator(pi: ExtensionAPI) {
   });
   registerAgentTools(pi, () => {
     const r = runtime;
+    // `from`: this session, which a session it starts nests under in the web app.
     return r
       ? (method, params, timeoutMs) =>
-          r.connection.call(method, params, timeoutMs)
+          r.connection.call(
+            method,
+            { ...(params as object), from: r.mirror.sessionId },
+            timeoutMs,
+          )
       : null;
   });
   // The widgets guide, from the copy that runs (a daemon's pi loads this file with -e, outside any package).

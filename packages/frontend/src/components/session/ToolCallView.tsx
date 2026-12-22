@@ -63,7 +63,7 @@ export function ToolCallView({
             className={cn(
               'shrink-0',
               status === 'error' && 'text-red',
-              status === 'running' && 'text-yellow animate-pulse',
+              status === 'running' && 'text-blue animate-pulse',
               status === 'done' && 'text-green',
               status === 'pending' && 'text-muted',
             )}
