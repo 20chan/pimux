@@ -78,6 +78,13 @@ public static partial class WidgetCalls {
         var wait = args.TryGetProperty("waitMs", out var w) && w.TryGetInt32(out var ms) ? ms : WidgetFrames.WAIT_DEFAULT_MS;
         return new JsonObject { ["value"] = await WidgetFrames.Run(widget.id, frame, code, wait) };
       }
+      case "widget.read": {
+        var widget = await Require(userId, host.id, scope, name);
+        var version = args.TryGetProperty("version", out var v) && v.TryGetInt32(out var asked) ? asked : widget.latest;
+        var html = await Widget.Html(userId, widget.id, version)
+          ?? throw new HttpError(404, $"no version {version} (it has 1 to {widget.latest})");
+        return new JsonObject { ["version"] = version, ["latest"] = widget.latest, ["html"] = html };
+      }
       case "widget.errors": {
         var widget = await Require(userId, host.id, scope, name);
         return new JsonObject {

@@ -223,11 +223,12 @@ export default function aggregator(pi: ExtensionAPI) {
     const r = runtime;
     // `from`: this session, which a session it starts nests under in the web app.
     return r
-      ? (method, params, timeoutMs) =>
+      ? (method, params, timeoutMs, signal) =>
           r.connection.call(
             method,
             { ...(params as object), from: r.mirror.sessionId },
             timeoutMs,
+            signal,
           )
       : null;
   });

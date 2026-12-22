@@ -1,12 +1,13 @@
 import { cn } from '@pi-aggregator/design';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { setSessionInbox } from '#/lib/api';
 import type { Prompt } from '#/lib/branch';
 import type { Access, SessionState, SessionSummary } from '#/lib/dtos';
 import { formatBytes, formatDateShortTime, homePath } from '#/lib/utils';
-import { sessionWidgetsQueryOptions } from '../queries';
+import { sessionQueryOptions, sessionWidgetsQueryOptions } from '../queries';
 import { WidgetCard, WidgetsTab } from '../widgets';
 import { ArtifactsPanel } from './ArtifactsPanel';
 import { NameEditor } from './NameEditor';
@@ -58,6 +59,39 @@ function ContextUse({
         />
       </div>
     </div>
+  );
+}
+
+/** Who among the agents on the owner's machines may message this session (pimux_send). */
+function InboxSetting({
+  summary,
+  base,
+}: {
+  summary: SessionSummary;
+  base: string;
+}) {
+  const queryClient = useQueryClient();
+  const change = useMutation({
+    mutationFn: (inbox: 'open' | 'replies') => setSessionInbox(base, inbox),
+    onSettled: () =>
+      queryClient.invalidateQueries(
+        sessionQueryOptions(summary.hostId, summary.id),
+      ),
+  });
+  return (
+    <>
+      <select
+        aria-label="messages from agents"
+        className="max-w-full border border-muted bg-transparent text-base sm:text-sm"
+        value={change.variables ?? summary.inbox ?? 'open'}
+        disabled={change.isPending}
+        onChange={(e) => change.mutate(e.target.value as 'open' | 'replies')}
+      >
+        <option value="open">any agent allowed on this machine</option>
+        <option value="replies">only replies to its own messages</option>
+      </select>
+      {change.error && <div className="text-red">{change.error.message}</div>}
+    </>
   );
 }
 
@@ -125,6 +159,16 @@ function Info({
           </dd>
         </>
       )}
+      {!s.readOnly && access !== 'read' && summary.inbox && (
+        <>
+          <dt title="messages from agents on your other machines (pimux_send)">
+            agents
+          </dt>
+          <dd>
+            <InboxSetting summary={summary} base={base} />
+          </dd>
+        </>
+      )}
       {s.readOnly && (
         <>
           <dt>access</dt>
@@ -159,6 +203,16 @@ export function SessionInspector(props: SessionInspectorProps) {
   // A saved tab may be a widget unpinned since (or not listed yet): show prompts meanwhile.
   const shown = tabs.some((t) => t.key === tab) ? tab : 'prompts';
   const pinnedId = shown.startsWith('widget:') ? shown.slice(7) : null;
+  // Pinned widgets opened here stay loaded (hidden) while other tabs show: what's on their page isn't lost.
+  const [opened, setOpened] = useState<string[]>([]);
+  useEffect(() => {
+    if (pinnedId && !opened.includes(pinnedId)) {
+      setOpened([...opened, pinnedId]);
+    }
+  }, [pinnedId, opened]);
+  const kept = [
+    ...new Set([...opened, ...(pinnedId ? [pinnedId] : [])]),
+  ].filter((id) => pinned.some((w) => w.id === id));
   const canDrive = props.access !== 'read';
   const pick = (next: Tab) => {
     localStorage.setItem(TAB_KEY, next);
@@ -209,16 +263,17 @@ export function SessionInspector(props: SessionInspectorProps) {
           pinnedId ? 'min-h-0 px-(--pane-x) pb-2' : 'overflow-y-auto',
         )}
       >
-        {pinnedId && (
-          <WidgetCard
-            key={pinnedId}
-            hostId={props.summary.hostId}
-            widgetId={pinnedId}
-            sessionBase={props.base}
-            canDrive={canDrive}
-            fill
-          />
-        )}
+        {kept.map((id) => (
+          <div key={id} className={id === pinnedId ? 'h-full' : 'hidden'}>
+            <WidgetCard
+              hostId={props.summary.hostId}
+              widgetId={id}
+              sessionBase={props.base}
+              canDrive={canDrive}
+              fill
+            />
+          </div>
+        ))}
         {shown === 'widgets' && (
           <WidgetsTab
             hostId={props.summary.hostId}

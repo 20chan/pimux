@@ -31,6 +31,9 @@ export interface ConnectionOptions {
  * No outbox: after every reconnect the owner re-announces its sessions and the server's
  * `known` reply tells it which entries to resend, so nothing persistent is lost.
  */
+/** The call didn't get an answer (not connected, timed out, connection lost): unlike a refusal, it may be retried. */
+export class TransportError extends Error {}
+
 export class Connection {
   readonly processId: string;
   private ws: WebSocket | null = null;
@@ -76,23 +79,36 @@ export class Connection {
     method: string,
     params: unknown,
     timeoutMs = CALL_TIMEOUT_MS,
+    signal?: AbortSignal,
   ): Promise<unknown> {
     if (!this.open) {
-      return Promise.reject(new Error('not connected to pimux'));
+      return Promise.reject(new TransportError('not connected to pimux'));
     }
     const reqId = `c${++this.callSeq}`;
     return new Promise((resolve, reject) => {
+      const done = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+      };
       const timer = setTimeout(() => {
         this.calls.delete(reqId);
-        reject(new Error('pimux did not answer'));
+        done();
+        reject(new TransportError('pimux did not answer'));
       }, timeoutMs);
+      // Stops waiting here; the server still finishes the call (its late reply is dropped).
+      const onAbort = () => {
+        this.calls.delete(reqId);
+        done();
+        reject(signal?.reason ?? new Error('aborted'));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
       this.calls.set(reqId, {
         resolve: (data) => {
-          clearTimeout(timer);
+          done();
           resolve(data);
         },
         reject: (error) => {
-          clearTimeout(timer);
+          done();
           reject(error);
         },
       });
@@ -102,7 +118,7 @@ export class Connection {
 
   private failCalls(reason: string) {
     for (const { reject } of this.calls.values()) {
-      reject(new Error(reason));
+      reject(new TransportError(reason));
     }
     this.calls.clear();
   }

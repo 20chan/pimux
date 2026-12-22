@@ -1818,6 +1818,15 @@ try {
         web.req('PUT', `${widget}/state`, { ops: [['s', ['x', 'y'], 1]] }),
         /400/,
       );
+      await prompt('tool widget_read {"name":"demo","version":1}');
+      await waitFor(
+        'the agent reads an older version',
+        async () => {
+          const r = await results();
+          return r.includes('Version 1 of 2') && r.includes('<p>one</p>');
+        },
+        30_000,
+      );
 
       const { url } = await web.req<{ url: string }>(
         'POST',
@@ -1979,7 +1988,7 @@ try {
 
       let before = await results();
       await prompt(send({ cwd: dirs?.cwd, text: 'hello from afar' }));
-      assert.match(await result(before), /agents are off/);
+      assert.match(await result(before), /agents are blocked/);
 
       await web.req('PUT', `/api/hosts/${hostId()}/agents`, { allowed: true });
       const hosts = await web.req<{ name: string; agents: boolean }[]>(
@@ -1992,9 +2001,16 @@ try {
       await prompt(send({ cwd: dirs?.cwd, text: 'hello from afar' }));
       const started = await result(before);
       assert.match(started, /: done/);
-      assert.match(started, /echo: hello from afar/);
+      assert.match(started, /hello from afar/);
       const remote = started.match(/session ([0-9a-f-]{36})/)?.[1] as string;
       assert.ok(remote && remote !== firstSession(), started);
+      // The other agent read it under a sender block naming this session.
+      assert.ok(
+        started.includes(
+          `echo: <agent-message from-host=\\"e2e\\" from-session=\\"${firstSession()}\\"`,
+        ),
+        started,
+      );
       const listed = await web.req<{ id: string; invokedBy?: string | null }[]>(
         'GET',
         '/api/sessions',
@@ -2007,13 +2023,66 @@ try {
 
       before = await results();
       await prompt(send({ session: remote, text: 'and again' }));
-      assert.match(await result(before), /echo: and again/);
+      assert.match(await result(before), /and again/);
 
       before = await results();
       await prompt(send({ session: firstSession(), text: 'me?' }));
       assert.match(await result(before), /this session itself/);
 
-      await web.req('POST', `/api/hosts/${hostId()}/sessions/${remote}/stop`);
+      const remoteBase = `/api/hosts/${hostId()}/sessions/${remote}`;
+      await web.req('PUT', `${remoteBase}/inbox`, { inbox: 'replies' });
+      assert.equal(
+        (await web.req<{ inbox: string }>('GET', remoteBase)).inbox,
+        'replies',
+      );
+      before = await results();
+      await prompt(send({ session: remote, text: 'blocked?' }));
+      assert.match(await result(before), /only as replies/);
+      await web.req('PUT', `${remoteBase}/inbox`, { inbox: 'open' });
+
+      // Agents blocked: the remote may still reply, once per message it got from this session (two).
+      await web.req('PUT', `/api/hosts/${hostId()}/agents`, { allowed: false });
+      const remoteResults = async () =>
+        (await web.req<EntryRow[]>('GET', `${remoteBase}/entries?limit=40`))
+          .filter((r) => r.entry.message?.role === 'toolResult')
+          .map((r) => ({
+            seq: r.seq,
+            text: JSON.stringify(r.entry.message?.content),
+          }));
+      const reply = `tool pimux_send ${JSON.stringify({ host: 'e2e', session: firstSession(), text: 'got it' })}`;
+      for (const expected of [/: replied/, /: replied/, /agents are blocked/]) {
+        // By sequence: two replies may read alike.
+        const last = Math.max(0, ...(await remoteResults()).map((r) => r.seq));
+        await web.req('POST', `${remoteBase}/prompt`, {
+          text: reply,
+          deliverAs: 'steer',
+        });
+        const got = (
+          await waitFor(
+            'the reply tool answered',
+            async () => (await remoteResults()).find((r) => r.seq > last),
+            60_000,
+          )
+        ).text;
+        assert.match(got, expected);
+      }
+      await waitFor(
+        'the reply reached this session as an agent message',
+        async () =>
+          JSON.stringify(
+            await web.req('GET', `${firstBase()}/entries?limit=60`),
+          ).includes('reply=\\"true\\">\\ngot it'),
+        30_000,
+      );
+
+      await web.req('PUT', `/api/hosts/${hostId()}/agents`, { allowed: true });
+      before = await results();
+      await prompt(
+        `tool pimux_stop ${JSON.stringify({ host: 'e2e', session: remote })}`,
+      );
+      assert.match(await result(before), /stopped/);
+
+      await web.req('POST', `${remoteBase}/stop`);
       await web.req('PUT', `/api/hosts/${hostId()}/agents`, { allowed: false });
     },
   );

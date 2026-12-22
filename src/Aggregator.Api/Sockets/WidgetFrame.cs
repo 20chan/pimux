@@ -47,7 +47,7 @@ public static partial class WidgetFrame {
 
   // Messages are {channel: "pimux-widget", kind, ...}. To the page: ready, change {id, ops}, send {id, json},
   // error {text}, height {px}, presence-set {json}, answer {id, ok, json | error}. From the page: state {value,
-  // revision}, changed {id, ok, error}, sent {id, ok, error}, presence {people}, run {id, code}.
+  // revision}, changed {id, ok, revision | error}, sent {id, ok, error}, presence {people}, run {id, code}.
   // A change is shown at once; the ops still unanswered are applied again on top of every state the page sends, so the
   // frame never shows its own change undone and redone (ops are idempotent, so a state that holds them is unchanged).
   const string BRIDGE = """
@@ -93,15 +93,18 @@ public static partial class WidgetFrame {
   let base = {}, value = {}, loaded = false, count = 0;
   const flights = new Map();
   const watchers = new Set(), getters = [];
+  // A confirmed change (revision set) stays applied until a state at least that new arrives: no undo-redo flicker.
+  const pending = () => [...flights.values()].some((f) => f.revision === undefined);
   const show = () => {
     value = [...flights.values()].reduce((s, f) => apply(s, f.ops), base);
-    for (const w of [...watchers]) { try { w(value); } catch (e) { console.error(e); } }
+    const info = Object.freeze({ pending: pending() });
+    for (const w of [...watchers]) { try { w(value, info); } catch (e) { console.error(e); } }
   };
   const nextId = () => ++count + "-" + Math.random().toString(36).slice(2);
   const state = Object.freeze({
     get value() { return value; },
     get: () => loaded ? Promise.resolve(value) : new Promise((resolve) => getters.push(resolve)),
-    watch: (watcher) => { watchers.add(watcher); if (loaded) { try { watcher(value); } catch (e) { console.error(e); } } return () => watchers.delete(watcher); },
+    watch: (watcher) => { watchers.add(watcher); if (loaded) { try { watcher(value, Object.freeze({ pending: pending() })); } catch (e) { console.error(e); } } return () => watchers.delete(watcher); },
     change: async (change) => {
       if (!loaded) await state.get();
       const draft = JSON.parse(JSON.stringify(value));
@@ -156,6 +159,7 @@ public static partial class WidgetFrame {
     if (!m || m.channel !== channel) return;
     if (m.kind === "state" && isObject(m.value)) {
       base = m.value;
+      for (const [id, f] of flights) if (f.revision !== undefined && f.revision <= m.revision) flights.delete(id);
       const first = !loaded;
       loaded = true;
       show();
@@ -163,8 +167,9 @@ public static partial class WidgetFrame {
     }
     if (m.kind === "changed" && flights.has(m.id)) {
       const flight = flights.get(m.id);
-      flights.delete(m.id);
-      if (m.ok) flight.resolve(); else { show(); flight.reject(new Error(String(m.error))); }
+      if (m.ok && typeof m.revision === "number") flight.revision = m.revision; else flights.delete(m.id);
+      show();
+      if (m.ok) flight.resolve(); else flight.reject(new Error(String(m.error)));
     }
     if (m.kind === "presence" && Array.isArray(m.people)) {
       people = Object.freeze(m.people);

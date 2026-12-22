@@ -1,4 +1,5 @@
 import type { EntryRow } from './dtos/session.ts';
+import { untag } from './taggedPrompt.ts';
 
 /**
  * Walks parent links up from `from`. A parent that isn't loaded yet is a gap (the session loads in
@@ -81,14 +82,14 @@ export interface Prompt {
 
 function promptText(content: unknown): string {
   if (typeof content === 'string') {
-    return content.replace(/\s+/g, ' ').trim();
+    return untag(content).replace(/\s+/g, ' ').trim();
   }
   const blocks = Array.isArray(content)
     ? (content as { type: string; text?: string }[])
     : [];
   const text = blocks
     .filter((b) => b.type === 'text')
-    .map((b) => b.text ?? '')
+    .map((b) => untag(b.text ?? ''))
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim();

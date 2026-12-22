@@ -47,6 +47,7 @@ public class SessionController: Controller {
     var summary = Summary(host, session.Value, level, stats.GetValueOrDefault(session.Value.id));
     // Only here, not in the list: it sums the whole transcript.
     summary["bytes"] = await Usage.OfSession(host.userId, session.Value.id);
+    summary["inbox"] = await Session.Inbox(host.userId, session.Value.id);
     return Content(summary.ToJsonString(), "application/json");
   }
 
@@ -226,6 +227,20 @@ public class SessionController: Controller {
         to.Add(item.GetString());
       }
     }
+  }
+
+  public record InboxRequest([Required] string inbox);
+
+  // Whether agents on the owner's machines may message this session (open), or only reply to its own messages.
+  [HttpPut("hosts/{hostId}/sessions/{sessionId}/inbox")]
+  public async Task<IActionResult> SetInbox(string hostId, string sessionId, [FromBody] InboxRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    if (req.inbox is not (Session.INBOX_OPEN or Session.INBOX_REPLIES)) {
+      return BadRequest(new { error = "inbox is open or replies" });
+    }
+    await Session.SetInbox(host.userId, session.id, req.inbox);
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, $"inbox.{req.inbox}");
+    return NoContent();
   }
 
   public record NameRequest(string? name);

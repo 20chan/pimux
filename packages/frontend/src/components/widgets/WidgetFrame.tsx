@@ -209,8 +209,12 @@ export function WidgetFrame({
           if (!canDrive) {
             throw new Error('read-only access');
           }
-          await changeWidgetState(hostId, widget.id, message.ops);
-          post({ kind: 'changed', id: message.id, ok: true });
+          const { revision } = await changeWidgetState(
+            hostId,
+            widget.id,
+            message.ops,
+          );
+          post({ kind: 'changed', id: message.id, ok: true, revision });
         } catch (error) {
           post({
             kind: 'changed',

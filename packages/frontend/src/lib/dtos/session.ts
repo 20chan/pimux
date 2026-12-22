@@ -38,6 +38,8 @@ export interface SessionSummary extends SessionState {
   status: 'live' | 'offline';
   createdAt: string;
   updatedAt: string;
+  /** Whether agents may message it (open) or only reply to its own; only from the single-session endpoint. */
+  inbox?: 'open' | 'replies';
   /** Stored on the server, with subagents; only from the single-session endpoint. */
   bytes?: number;
 }

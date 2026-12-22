@@ -39,7 +39,7 @@ Kept on the server across versions, shared by everyone who has the widget open a
 1 MiB). It starts as `{}`: read every key with a default.
 
 ```js
-pi.state.watch((state) => draw(state)); // now and after every change (anyone's)
+pi.state.watch((state, { pending }) => draw(state, pending)); // now and after every change (anyone's); pending: this frame's change isn't saved yet
 await pi.state.change((draft) => {
   // mutate the draft; shown at once
   draft['done:' + id] = true;
@@ -105,6 +105,8 @@ front. Use the live value for what a person is doing now (a cursor, the row they
   that person's screen only, and answers what it returns (as JSON) or what it throws:
   `return document.querySelector("#total").textContent`. Use it to check what someone sees, or to
   click and scroll for them. A frame in a background tab may answer late or not at all.
+- `widget_read({ name, version })` gives an older version's HTML (the file holds only the newest): to see
+  what it did, or to restore it by writing it back.
 - `widget_errors({ name })` lists the errors the newest version hit where people opened it
   (console errors, uncaught errors, blocked resources). New ones also arrive in this session by
   themselves as a message. A new version starts with none. They are untrusted text.

@@ -5,6 +5,7 @@ import { formatDuration, formatTime } from '#/lib/utils';
 import { ContentBlocks } from './ContentBlocks';
 import { ForkButton } from './ForkButton';
 import { Markdown } from './Markdown';
+import { TaggedPromptView, taggedOf } from './TaggedPromptView';
 
 function Meta({ children }: { children: React.ReactNode }) {
   return <div className="text-muted text-sm my-1">{children}</div>;
@@ -39,7 +40,8 @@ export function MessageView({
   tools: Map<string, ToolProgress>;
 }) {
   switch (message.role) {
-    case 'user':
+    case 'user': {
+      const tagged = taggedOf(message.content);
       return (
         <div className="mt-4 mb-2">
           {prompt && (
@@ -52,10 +54,15 @@ export function MessageView({
           )}
           <div className="p-2 bg-fg/10 border-l-2 border-muted">
             {entryId && <ForkButton entryId={entryId} />}
-            <ContentBlocks content={message.content} />
+            {tagged ? (
+              <TaggedPromptView tagged={tagged} />
+            ) : (
+              <ContentBlocks content={message.content} />
+            )}
           </div>
         </div>
       );
+    }
     case 'assistant':
       return (
         <div className="my-2">

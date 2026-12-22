@@ -270,9 +270,15 @@ recent sessions, `pimux_send` starts a session in a folder there (or prompts an 
 waits for its reply, and `pimux_wait` picks up a reply that took longer. The other pi runs on its
 own machine with its own tools, so "run the tests on the Windows box" works from anywhere.
 
-It is off for every machine until you turn it on under machines (`agents: on`), since an agent
-that can prompt a machine can run commands on it. Only your own machines can be reached, and
-every remote start and prompt is in the machine's audit log with the machine it came from.
+The other agent reads the prompt under a sender block naming the session it came from, and the
+web app shows it as a card ("from the agent of …"). Each message lets it reply once with
+`pimux_send` (replies don't wait); `pimux_stop` stops a run, and Esc stops waiting.
+
+Agents are blocked on every machine until you allow them under machines (`agents blocked` →
+`agents allowed`), since an agent that can prompt a machine can run commands on it. A session can
+also take agents' messages only as replies to its own (info tab → agents). Only your own machines
+can be reached, and every remote start, prompt, reply and stop is in the machine's audit log with
+the machine it came from.
 
 
 `docker compose` runs two services:

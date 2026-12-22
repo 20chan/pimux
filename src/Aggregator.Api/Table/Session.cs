@@ -73,6 +73,38 @@ public record struct Session(
     await command.ExecuteNonQueryAsync();
   }
 
+  public const string INBOX_OPEN = "open";
+  public const string INBOX_REPLIES = "replies";
+
+  public static async Task<Dictionary<string, string>> Inboxes(string userId) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT id, inbox FROM session WHERE inbox IS NOT NULL";
+    using var reader = await command.ExecuteReaderAsync();
+    var result = new Dictionary<string, string>();
+    while (reader.Read()) {
+      result[reader.GetString(0)] = reader.GetString(1);
+    }
+    return result;
+  }
+
+  public static async Task<string> Inbox(string userId, string id) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT inbox FROM session WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    return await command.ExecuteScalarAsync() as string ?? INBOX_OPEN;
+  }
+
+  public static async Task SetInbox(string userId, string id, string inbox) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE session SET inbox = $inbox WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$inbox", inbox == INBOX_REPLIES ? INBOX_REPLIES : DBNull.Value);
+    await command.ExecuteNonQueryAsync();
+  }
+
   public static async Task SetInvokedBy(string userId, string id, string by) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();

@@ -226,6 +226,33 @@ export function registerWidgetTools(
   });
 
   pi.registerTool({
+    name: 'widget_read',
+    label: 'Read widget version',
+    description:
+      "A version of a widget's HTML as pimux keeps it (the newest when version is left out): to see what an older version did, or to restore it by writing it back to widget.html.",
+    parameters: Type.Object({
+      name: Type.String(),
+      scope: scopeParam,
+      version: Type.Optional(Type.Integer({ minimum: 1 })),
+    }),
+    async execute(_id, params, _signal, _update, ctx) {
+      const h = need();
+      const scope = await locate(params.name, params.scope, ctx.cwd);
+      const answer = (await h.call('widget.read', {
+        scope: scope.scope,
+        name: params.name,
+        version: params.version,
+      })) as { version: number; latest: number; html: string };
+      return {
+        content: text(
+          `Version ${answer.version} of ${answer.latest}:\n\n${answer.html}`,
+        ),
+        details: { version: answer.version, latest: answer.latest },
+      };
+    },
+  });
+
+  pi.registerTool({
     name: 'widget_errors',
     label: 'Widget errors',
     description:

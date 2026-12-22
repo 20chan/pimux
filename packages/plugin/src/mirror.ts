@@ -471,7 +471,12 @@ export function firstUserText(message: unknown): string | undefined {
             .map((c: { text?: string }) => c.text ?? '')
             .join(' ')
         : '';
-  const line = text.replace(/\s+/g, ' ').trim();
+  // Another agent's message titles as "<host> agent: <its text>", not as its sender block.
+  const from = /^<agent-message\b[^>]*\bfrom-host="([^"]*)"[^>]*>/.exec(text);
+  const body = from
+    ? `${from[1]} agent: ${text.slice(from[0].length).replace(/<\/agent-message>\s*$/, '')}`
+    : text;
+  const line = body.replace(/\s+/g, ' ').trim();
   return line ? line.slice(0, 80) : undefined;
 }
 

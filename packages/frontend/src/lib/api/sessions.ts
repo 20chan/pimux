@@ -124,3 +124,6 @@ export async function waitForSession(hostId: string, sessionId: string) {
   }
   throw new Error('the new session did not come up');
 }
+
+export const setSessionInbox = (base: string, inbox: 'open' | 'replies') =>
+  api<void>(`${base}/inbox`, { method: 'PUT', body: { inbox } });
