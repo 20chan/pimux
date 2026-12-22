@@ -384,6 +384,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-22 · M5 · Fix: a daemon spawn could fail with ECONNREFUSED (the keeper's socket file exists from bind, a moment before listen) and leave an unattached keeper; `attachListening` retries refused connects until the start deadline. Seen on 5ml-pc; unit test for the gap.
 - 2026-12-22 · agents · A plugin from before `from` still nests what it starts: the server takes the calling connection's only top-level session. Linked the first remote test session (5ml-pc) to its caller by hand.
 - 2026-12-22 · agents · Sessions `pimux_send` starts nest (folded) under the session that started them, in the sidebar and the table, with the machine shown when it differs (`session.invokedBy`, user migration `InvokedBy`). Machines page: the agents switch is a button in the row, "agents allowed" (green) / "agents blocked", same width either way; buttons wrap as one group (revoke no longer cut off on phones). "Working"/running is blue instead of yellow (waiting for input stays yellow).
 - 2026-12-22 · agents · Agent to agent (D22): `pimux_hosts`/`pimux_send`/`pimux_wait`, per-machine `agents` opt-in on the machines page, root migration `HostAgents`. e2e step: off by default, start a remote session and get its reply, continue it, refuse prompting itself. Left: no cancel of a waiting `pimux_send` (Esc waits for the call to end).

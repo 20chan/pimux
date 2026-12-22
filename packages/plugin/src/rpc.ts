@@ -179,7 +179,35 @@ export class RpcProcess {
     } else {
       await launch(false);
     }
-    return RpcProcess.attach(socketPath, options.onRecord);
+    return RpcProcess.attachListening(
+      socketPath,
+      options.onRecord,
+      Date.now() + START_TIMEOUT_MS,
+    );
+  }
+
+  /**
+   * `attach` to a keeper that has just started: its socket file appears when it binds, a moment before it listens,
+   * and connecting in between is refused. Retries that until `until`.
+   */
+  static async attachListening(
+    socketPath: string,
+    onRecord: (record: RpcRecord) => void,
+    until: number,
+  ): Promise<RpcProcess> {
+    for (;;) {
+      try {
+        return await RpcProcess.attach(socketPath, onRecord);
+      } catch (error) {
+        if (
+          (error as NodeJS.ErrnoException).code !== 'ECONNREFUSED' ||
+          Date.now() > until
+        ) {
+          throw error;
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
   }
 
   /** Connects to a running keeper: its hello, then the dialogs pi still waits on, then all pi writes. */
