@@ -386,6 +386,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-23 · docs · README title image (`docs/images/hero.png`, 1600×1100 @2x): the card-finish widget pinned beside its session, inline too, with a teammate adjusting it and the agent saving the finish the widget sent.
 - 2026-12-22 · docs · README widget preview is now an interactive 3D card-finish widget (three.js, sliders and presets in shared state, presence on the slider being dragged, `pi.send`), pinned in a widened pane on desktop and on its own page on the phone.
 - 2026-12-22 · UI · Prompts taller than 6 lines (any: typed, widget sends, agent messages) show folded with a fade and "show all" / "fold" (`FoldedPrompt`, measured with a ResizeObserver, `6lh`).
 - 2026-12-22 · widgets · Wide widgets: the session's right pane may widen to 65% of the window (per-pane limits in `usePaneWidth`), and ⤢ on a widget's bar opens it on its own page `/s/$hostId/$sessionId/w/$widgetId` (full width, back link, sends still to the session). Previewed with an sl2-style HUD editor.

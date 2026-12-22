@@ -1,5 +1,7 @@
 # pimux
 
+<img src="docs/images/hero.png" alt="pimux: a session on a connected machine, with a 3D widget its agent wrote pinned beside it; a teammate is adjusting it, and the agent saves the finish the widget sent" width="100%">
+
 One web app for every [pi](https://pi.dev) coding agent you and your team run, on any machine.
 Watch sessions live, prompt them, start new ones and get notified when they finish, from a
 desktop browser or your phone.
