@@ -17,10 +17,11 @@ phone-friendly web app.
 pimux is written entirely by an LLM, with a human directing it and making the decisions on
 architecture, design and features.
 
-These days, building your own tool often beats adopting one made for everyone, and pimux is one of
-those: built for my own needs, such as several machines, accounts, managing pi, widgets and a
-design to my taste. There are many great tools like it, but none covered everything I wanted, so
-I built my own. If it happens to cover everything you want too, it may save you some time.
+These days, building your own tool is cheap, and it fits your needs exactly, which makes it a
+better choice than one made for everyone. pimux is one of those, built for my own needs: several
+machines, accounts, staying in sync with the pi CLI, widgets and a design to my taste. There are
+many great tools like it, but none covered everything I wanted, so I built my own. If it happens
+to cover everything you want too, it may save you some time.
 
 ## What it does
 
