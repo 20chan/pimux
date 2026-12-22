@@ -66,14 +66,16 @@ phone-friendly web app.
 
 ### Widgets
 
-A rollout checklist the agent wrote, pinned beside its session: who has it open, what is done and
-by whom (the build server's agent ticked the smoke tests).
+A 3D preview the agent wrote for picking the new card's finish (three.js from a CDN), pinned in a
+widened pane beside its session: drag the sliders or pick a preset and everyone with it open sees
+the same card, the chips show who is here and "bob adjusting" what he is dragging, and **Use this
+finish** sends the settings to the agent. On the phone it is open on a page of its own.
 
 <table>
   <tr><th>Desktop</th><th>Mobile</th></tr>
   <tr>
-    <td><img src="docs/images/widgets-desktop.png" alt="A widget pinned beside a session on desktop" width="600"></td>
-    <td><img src="docs/images/widgets-mobile.png" alt="A widget inline in a session on a phone" width="170"></td>
+    <td><img src="docs/images/widgets-desktop.png" alt="A 3D card widget with finish sliders, pinned beside a session on desktop" width="600"></td>
+    <td><img src="docs/images/widgets-mobile.png" alt="The 3D card widget on a page of its own on a phone" width="170"></td>
   </tr>
 </table>
 
