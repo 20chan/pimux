@@ -98,8 +98,8 @@ public static class HostSocket {
       var method = message.GetProperty("method").GetString() ?? "";
       var args = message.TryGetProperty("params", out var p) ? p : default;
       reply["ok"] = true;
-      reply["data"] = method.StartsWith("widget.")
-        ? await WidgetCalls.Handle(connection, method, args)
+      reply["data"] = method.StartsWith("widget.") ? await WidgetCalls.Handle(connection, method, args)
+        : method.StartsWith("agent.") ? await AgentCalls.Handle(connection, method, args)
         : throw new Plugins.HttpError(400, $"unknown call {method}");
     } catch (Plugins.HttpError e) {
       reply["ok"] = false;

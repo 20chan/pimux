@@ -54,6 +54,14 @@ public record struct Entry(long seq, string json) {
     return result.ToArray();
   }
 
+  public static async Task<long> LastSeq(string userId, string sessionId) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT COALESCE(MAX(seq), 0) FROM entry WHERE sessionId = $sessionId";
+    command.Parameters.AddWithValue("$sessionId", sessionId);
+    return (long)(await command.ExecuteScalarAsync())!;
+  }
+
   public static async Task<bool> Has(string userId, string sessionId, string entryId) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();

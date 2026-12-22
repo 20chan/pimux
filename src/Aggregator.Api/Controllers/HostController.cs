@@ -14,6 +14,7 @@ public class HostController: Controller {
   [HttpGet("")]
   public async Task<IActionResult> List() {
     var result = new List<object>();
+    var agentHosts = await Host.AgentHosts(HttpContext.User.UserId());
     foreach (var (h, access) in await Host.ListVisible(HttpContext.User.UserId())) {
       var owner = access == Access.OWNER ? null : await Aggregator.User.Get(h.userId);
       result.Add(new {
@@ -26,6 +27,7 @@ public class HostController: Controller {
         ownerName = owner?.name,
         online = HostHub.IsOnline(h.id),
         daemon = HostHub.Daemon(h.id) != null,
+        agents = agentHosts.Contains(h.id),
       });
     }
     return Ok(result);
@@ -121,6 +123,18 @@ public class HostController: Controller {
     }
     var result = await daemon.Request(cmd, TimeSpan.FromSeconds(90));
     return Content(result.GetRawText(), "application/json");
+  }
+
+  public record AgentsRequest(bool allowed);
+
+  // Owner only: whether agents on the owner's other machines may start and prompt sessions on this one.
+  [HttpPut("{id}/agents")]
+  public async Task<IActionResult> SetAgents(string id, [FromBody] AgentsRequest req) {
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
+    await Host.SetAgents(host.id, req.allowed);
+    await Audit.Add(HttpContext.User.UserId(), host.id, null, req.allowed ? "agents.on" : "agents.off");
+    Sockets.HostSocket.PublishHost(host.id, "host", null);
+    return NoContent();
   }
 
   [HttpGet("{id}/shares")]

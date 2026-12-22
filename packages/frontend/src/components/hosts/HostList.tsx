@@ -1,7 +1,7 @@
 import { Box } from '@pi-aggregator/design/components';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { renameHost, revokeHost } from '#/lib/api';
+import { renameHost, revokeHost, setHostAgents } from '#/lib/api';
 import type { HostSummary } from '#/lib/dtos';
 import { formatAgo } from '#/lib/utils';
 import { buttonClass, dangerButtonClass, inputClass } from '../ui';
@@ -25,6 +25,10 @@ function HostRow({ host }: { host: HostSummary }) {
   });
   const revoke = useMutation({
     mutationFn: () => revokeHost(host.id),
+    onSuccess: invalidate,
+  });
+  const agents = useMutation({
+    mutationFn: () => setHostAgents(host.id, !host.agents),
     onSuccess: invalidate,
   });
   const revoked = host.revokedAt !== null;
@@ -86,6 +90,25 @@ function HostRow({ host }: { host: HostSummary }) {
           <button
             type="button"
             className={buttonClass}
+            aria-pressed={host.agents}
+            title="Let agents on your other machines start and prompt sessions here (pimux_send)"
+            disabled={agents.isPending}
+            onClick={() => {
+              if (
+                host.agents ||
+                confirm(
+                  `Let agents on your other machines start pi on "${host.name}" and prompt its sessions? They act with that pi's tools, as you would from the web.`,
+                )
+              ) {
+                agents.mutate();
+              }
+            }}
+          >
+            agents: {host.agents ? 'on' : 'off'}
+          </button>
+          <button
+            type="button"
+            className={buttonClass}
             aria-expanded={sharing}
             onClick={() => setSharing(!sharing)}
           >
@@ -126,9 +149,9 @@ function HostRow({ host }: { host: HostSummary }) {
           <HostSharing hostId={host.id} />
         </div>
       )}
-      {(rename.error || revoke.error) && (
+      {(rename.error || revoke.error || agents.error) && (
         <span className="text-red w-full">
-          {(rename.error ?? revoke.error)?.message}
+          {(rename.error ?? revoke.error ?? agents.error)?.message}
         </span>
       )}
     </li>

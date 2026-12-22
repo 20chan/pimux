@@ -93,6 +93,29 @@ public record struct Host(
 
   // Own hosts and hosts shared with the user, with the user's access level. Revoked ones are gone
   // from the app (with their sessions) until the machine pairs again.
+  // The owner's hosts whose sessions agents on the owner's other machines may start and prompt.
+  public static async Task<HashSet<string>> AgentHosts(string userId) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT id FROM host WHERE userId = $userId AND agents = 1 AND revokedAt IS NULL";
+    command.Parameters.AddWithValue("$userId", userId);
+    using var reader = await command.ExecuteReaderAsync();
+    var result = new HashSet<string>();
+    while (reader.Read()) {
+      result.Add(reader.GetString(0));
+    }
+    return result;
+  }
+
+  public static async Task SetAgents(string id, bool allowed) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE host SET agents = $agents WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$agents", allowed ? 1 : 0);
+    await command.ExecuteNonQueryAsync();
+  }
+
   public static async Task<(Host host, string level)[]> ListVisible(string userId) {
     using var conn = Database.Root();
     using var command = conn.CreateCommand();

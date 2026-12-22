@@ -263,7 +263,17 @@ The plugin ships a guide for the agent, the `pimux-widgets` skill, which pi offe
 plugin is loaded. Widgets stay on the server (encrypted like transcripts), so they work while the
 machine is off; the agent's tools need the machine's pi connected.
 
-## Hosting
+## Agents on other machines
+
+An agent can hand work to a pi on another of your machines: `pimux_hosts` lists them with their
+recent sessions, `pimux_send` starts a session in a folder there (or prompts an existing one) and
+waits for its reply, and `pimux_wait` picks up a reply that took longer. The other pi runs on its
+own machine with its own tools, so "run the tests on the Windows box" works from anywhere.
+
+It is off for every machine until you turn it on under machines (`agents: on`), since an agent
+that can prompt a machine can run commands on it. Only your own machines can be reached, and
+every remote start and prompt is in the machine's audit log with the machine it came from.
+
 
 `docker compose` runs two services:
 

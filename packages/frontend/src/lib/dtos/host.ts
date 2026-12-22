@@ -12,6 +12,8 @@ export interface HostSummary {
   online: boolean;
   /** A `pi-agg host` daemon is connected: sessions can be started from the web. */
   daemon: boolean;
+  /** Agents on the owner's other machines may start and prompt sessions here (pimux_send). */
+  agents: boolean;
 }
 
 export interface HostShare {

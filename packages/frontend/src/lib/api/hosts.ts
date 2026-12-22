@@ -47,3 +47,6 @@ export const importSession = (hostId: string, sessionFile: string) =>
     method: 'POST',
     body: { sessionFile },
   });
+
+export const setHostAgents = (id: string, allowed: boolean) =>
+  api<void>(`/api/hosts/${id}/agents`, { method: 'PUT', body: { allowed } });

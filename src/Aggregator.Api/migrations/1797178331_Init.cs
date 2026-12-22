@@ -2,6 +2,7 @@ namespace Aggregator;
 
 public static partial class Migrations {
   public static readonly Migration[] Root = [
+    ROOT_HOST_AGENTS,
     ROOT_HOST_MACHINE,
     ROOT_ROLES,
     ROOT_PASSWORD,

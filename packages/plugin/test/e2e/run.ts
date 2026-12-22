@@ -1959,6 +1959,57 @@ try {
   );
 
   await step(
+    'agent to agent: a pi starts and prompts a session on a machine that allows agents, and gets its reply',
+    async () => {
+      const prompt = (text: string) =>
+        web.req('POST', `${firstBase()}/prompt`, { text, deliverAs: 'steer' });
+      const results = async () =>
+        (await web.req<EntryRow[]>('GET', `${firstBase()}/entries?limit=40`))
+          .filter((r) => r.entry.message?.role === 'toolResult')
+          .map((r) => JSON.stringify(r.entry.message?.content));
+      // The tool result that wasn't there before the prompt (the window of entries slides).
+      const result = async (before: string[]) =>
+        (await waitFor(
+          'the tool answered',
+          async () => (await results()).find((r) => !before.includes(r)),
+          90_000,
+        )) as string;
+      const send = (args: Record<string, unknown>) =>
+        `tool pimux_send ${JSON.stringify({ host: 'e2e', waitSeconds: 60, ...args })}`;
+
+      let before = await results();
+      await prompt(send({ cwd: dirs?.cwd, text: 'hello from afar' }));
+      assert.match(await result(before), /agents are off/);
+
+      await web.req('PUT', `/api/hosts/${hostId()}/agents`, { allowed: true });
+      const hosts = await web.req<{ name: string; agents: boolean }[]>(
+        'GET',
+        '/api/hosts',
+      );
+      assert.ok(hosts.find((h) => h.name === 'e2e')?.agents);
+
+      before = await results();
+      await prompt(send({ cwd: dirs?.cwd, text: 'hello from afar' }));
+      const started = await result(before);
+      assert.match(started, /: done/);
+      assert.match(started, /echo: hello from afar/);
+      const remote = started.match(/session ([0-9a-f-]{36})/)?.[1] as string;
+      assert.ok(remote && remote !== firstSession(), started);
+
+      before = await results();
+      await prompt(send({ session: remote, text: 'and again' }));
+      assert.match(await result(before), /echo: and again/);
+
+      before = await results();
+      await prompt(send({ session: firstSession(), text: 'me?' }));
+      assert.match(await result(before), /this session itself/);
+
+      await web.req('POST', `/api/hosts/${hostId()}/sessions/${remote}/stop`);
+      await web.req('PUT', `/api/hosts/${hostId()}/agents`, { allowed: false });
+    },
+  );
+
+  await step(
     'storage used: per machine, per session, per account',
     async () => {
       type Usage = {
