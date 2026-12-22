@@ -12,6 +12,16 @@ between screens. pimux puts them all in one place: a small pi extension on each 
 connects out to a server you host, and that server gives you and your teammates a
 phone-friendly web app.
 
+## Why pimux
+
+pimux is written entirely by an LLM, with a human directing it and making the decisions on
+architecture, design and features.
+
+These days, building your own tool often beats adopting one made for everyone, and pimux is one of
+those: built for my own needs, such as several machines, accounts, managing pi, widgets and a
+design to my taste. There are many great tools like it, but none covered everything I wanted, so
+I built my own. If it happens to cover everything you want too, it may save you some time.
+
 ## What it does
 
 - **All sessions in one place**: every pi on every connected machine, with its live state
