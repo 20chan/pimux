@@ -55,7 +55,9 @@ self.addEventListener('fetch', (event) => {
   if (
     url.pathname.endsWith('/events') ||
     url.pathname.startsWith('/api/auth/') ||
-    url.pathname.startsWith('/ws/')
+    url.pathname.startsWith('/ws/') ||
+    // Widget frames: the backend's sandboxed page, never the SPA shell, never cached (their address expires).
+    url.pathname.startsWith('/w/')
   ) {
     return;
   }

@@ -8,6 +8,7 @@ import { VERSION } from '@earendil-works/pi-coding-agent';
 import type { ServerMessage } from '@pi-aggregator/protocol';
 import { ChildTailer } from './children.ts';
 import {
+  agentDir,
   type Config,
   configPath,
   deleteConfig,
@@ -17,6 +18,8 @@ import {
 } from './config.ts';
 import { Connection, type ConnectionStatus } from './connection.ts';
 import { Mirror } from './mirror.ts';
+import { registerWidgetTools } from './widget-tools.ts';
+import { globalWidgets, projectWidgets, WidgetSync } from './widgets.ts';
 
 const TICK_MS = 1000;
 
@@ -25,6 +28,7 @@ class Runtime {
   readonly connection: Connection;
   readonly mirror: Mirror;
   readonly children: ChildTailer | null;
+  readonly widgets: WidgetSync;
   private interval: NodeJS.Timeout;
   private readonly ctx: ExtensionContext;
   private readonly pi: ExtensionAPI;
@@ -42,11 +46,16 @@ class Runtime {
       onWelcome: () => {
         this.mirror.announce();
         this.children?.start();
+        this.widgets.onConnected();
       },
       onMessage: (message) => void this.onMessage(message),
       onStatus: (status) => this.showStatus(status),
     });
     this.mirror = new Mirror(pi, ctx, (m) => this.connection.send(m));
+    this.widgets = new WidgetSync(
+      [globalWidgets(agentDir()), projectWidgets(ctx.cwd)],
+      (method, params) => this.connection.call(method, params),
+    );
     const sessionFile = ctx.sessionManager.getSessionFile();
     this.children = sessionFile
       ? new ChildTailer(sessionFile, this.mirror.sessionId, (m) =>
@@ -63,6 +72,7 @@ class Runtime {
 
   start() {
     this.connection.start();
+    this.widgets.start();
   }
 
   /** Resolves with an error message, or null once the daemon's pi has stopped. */
@@ -80,6 +90,7 @@ class Runtime {
     this.attachDone?.('this pi disconnected from pimux');
     this.ctx.ui.setWidget('agg-background', undefined);
     clearInterval(this.interval);
+    this.widgets.stop();
     this.children?.stop();
     this.mirror.ended();
     this.mirror.stop();
@@ -178,6 +189,21 @@ export default function aggregator(pi: ExtensionAPI) {
       runtime.start();
     }
   }
+
+  registerWidgetTools(pi, () => {
+    const r = runtime;
+    return r
+      ? {
+          widgets: r.widgets,
+          call: (method, params) => r.connection.call(method, params),
+          sessionId: r.mirror.sessionId,
+        }
+      : null;
+  });
+  // The widgets guide, from the copy that runs (a daemon's pi loads this file with -e, outside any package).
+  pi.on('resources_discover', () => ({
+    skillPaths: [fileURLToPath(new URL('../skills', import.meta.url))],
+  }));
 
   pi.registerCommand('pimux', {
     description: 'pimux: login [url] | logout | status | dequeue | attach',

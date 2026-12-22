@@ -52,6 +52,7 @@ public static partial class Migrations {
   ];
 
   public static readonly Migration[] User = [
+    USER_WIDGETS,
     USER_HIDDEN_SESSIONS,
     USER_DROP_QUEUE,
     new(1797178331, "Init", (conn, tx) => {

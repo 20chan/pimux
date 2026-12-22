@@ -1679,6 +1679,123 @@ try {
   );
 
   await step(
+    'widgets: files become versions, the agent shows and fills them, the frame is sandboxed',
+    async () => {
+      const { mkdir, writeFile } = await import('node:fs/promises');
+      const agent = dirs?.agentDir as string;
+      const cwd = dirs?.cwd as string;
+      const demo = join(agent, 'widgets', 'demo');
+      await mkdir(demo, { recursive: true });
+      await mkdir(join(cwd, '.pi', 'widgets', 'proj'), { recursive: true });
+      await writeFile(join(demo, 'widget.html'), '<!doctype html><p>one</p>');
+      await writeFile(
+        join(demo, 'widget.json'),
+        JSON.stringify({ title: 'Demo' }),
+      );
+      await writeFile(
+        join(cwd, '.pi', 'widgets', 'proj', 'widget.html'),
+        '<p>project</p>',
+      );
+      type W = {
+        id: string;
+        name: string;
+        scope: string;
+        title: string | null;
+        latest: number;
+        pinned: boolean;
+      };
+      const list = () => web.req<W[]>('GET', `${firstBase()}/widgets`);
+      const find = async (name: string) =>
+        (await list()).find((w) => w.name === name);
+      await waitFor(
+        'both synced',
+        async () =>
+          (await find('demo'))?.title === 'Demo' &&
+          (await find('demo'))?.scope === 'global' &&
+          (await find('proj'))?.scope === 'project',
+        30_000,
+      );
+
+      await writeFile(join(demo, 'widget.html'), '<!doctype html><p>two</p>');
+      await waitFor(
+        'a save is a version',
+        async () => (await find('demo'))?.latest === 2,
+        30_000,
+      );
+      await writeFile(join(demo, 'widget.html'), '<!doctype html><p>two</p>');
+      await sleep(1500);
+      assert.equal((await find('demo'))?.latest, 2, 'the same content again');
+      const id = (await find('demo'))?.id as string;
+      const widget = `/api/hosts/${hostId()}/widgets/${id}`;
+
+      const prompt = (text: string) =>
+        web.req('POST', `${firstBase()}/prompt`, { text, deliverAs: 'steer' });
+      const results = async () =>
+        JSON.stringify(
+          (
+            await web.req<EntryRow[]>('GET', `${firstBase()}/entries?limit=40`)
+          ).filter((r) => r.entry.message?.role === 'toolResult'),
+        );
+      await prompt('tool widget_show {"name":"demo","pin":true}');
+      await waitFor(
+        'shown and pinned',
+        async () =>
+          (await find('demo'))?.pinned === true &&
+          (await results()).includes(id),
+        30_000,
+      );
+
+      await web.req('PUT', `${widget}/state`, {
+        ops: [['s', ['done:a'], true]],
+      });
+      await prompt(
+        'tool widget_set_state {"name":"demo","ops":[["s",["note"],"from the agent"]]}',
+      );
+      await waitFor(
+        "the agent's change and the person's, both kept",
+        async () => {
+          const d = await web.req<{ state: Record<string, unknown> }>(
+            'GET',
+            widget,
+          );
+          return (
+            d.state.note === 'from the agent' && d.state['done:a'] === true
+          );
+        },
+        30_000,
+      );
+      const before = (await results()).split('from the agent').length;
+      await prompt('tool widget_state {"name":"demo"}');
+      await waitFor(
+        'the agent reads the state',
+        async () => (await results()).split('from the agent').length > before,
+        30_000,
+      );
+      await assert.rejects(
+        web.req('PUT', `${widget}/state`, { ops: [['s', ['x', 'y'], 1]] }),
+        /400/,
+      );
+
+      const { url } = await web.req<{ url: string }>(
+        'POST',
+        `${widget}/frame`,
+        {
+          version: 1,
+        },
+      );
+      // As the frame loads it: no cookie, the token is the permission.
+      const page = await fetch(server.url + url);
+      assert.equal(page.status, 200);
+      const csp = page.headers.get('content-security-policy') ?? '';
+      assert.match(csp, /sandbox allow-scripts/);
+      assert.doesNotMatch(csp, /allow-same-origin/);
+      const body = await page.text();
+      assert.ok(body.includes('<p>one</p>') && body.includes('pimux-widget'));
+      assert.equal((await fetch(`${server.url}${url}x`)).status, 404);
+    },
+  );
+
+  await step(
     'storage used: per machine, per session, per account',
     async () => {
       type Usage = {

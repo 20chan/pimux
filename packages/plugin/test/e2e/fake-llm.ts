@@ -3,7 +3,8 @@ import { createServer, type Server } from 'node:http';
 /**
  * Minimal OpenAI-compatible chat completions stream. Replies "echo: <last user text>" in small
  * chunks with `delayMs` between them, so tests can observe a busy agent.
- * A prompt "read <path>" makes it call pi's read tool on that path first (image tool output).
+ * A prompt "read <path>" makes it call pi's read tool on that path first (image tool output), and
+ * "tool <name> <json>" calls any tool with those arguments.
  */
 export function startFakeLlm(port: number, delayMs = 100): Promise<Server> {
   const server = createServer(async (req, res) => {
@@ -32,8 +33,15 @@ export function startFakeLlm(port: number, delayMs = 100): Promise<Server> {
       res.write(`data: ${JSON.stringify(data)}\n\n`);
     const id = `chatcmpl-${Date.now()}`;
 
+    // "tool <name> <json>" calls that tool once with those arguments.
+    const toolCall = /^tool (\w+) (\{.*\})$/s.exec(text.trim());
     const readPath = /^read (\S+)$/.exec(text.trim())?.[1];
-    if (readPath && request.messages.at(-1)?.role === 'user') {
+    const call = toolCall
+      ? { name: toolCall[1], arguments: toolCall[2] }
+      : readPath
+        ? { name: 'read', arguments: JSON.stringify({ path: readPath }) }
+        : null;
+    if (call && request.messages.at(-1)?.role === 'user') {
       send({
         id,
         object: 'chat.completion.chunk',
@@ -47,10 +55,7 @@ export function startFakeLlm(port: number, delayMs = 100): Promise<Server> {
                   index: 0,
                   id: `call_${Date.now()}`,
                   type: 'function',
-                  function: {
-                    name: 'read',
-                    arguments: JSON.stringify({ path: readPath }),
-                  },
+                  function: call,
                 },
               ],
             },

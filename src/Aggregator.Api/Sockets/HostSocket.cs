@@ -91,6 +91,31 @@ public static class HostSocket {
     await connection.Send(new JsonObject { ["type"] = "attached", ["sessionId"] = sessionId, ["error"] = error });
   }
 
+  static async Task Call(HostConnection connection, JsonElement message, ILogger logger) {
+    var reqId = message.GetProperty("reqId").GetString();
+    var reply = new JsonObject { ["type"] = "reply", ["reqId"] = reqId };
+    try {
+      var method = message.GetProperty("method").GetString() ?? "";
+      var args = message.TryGetProperty("params", out var p) ? p : default;
+      reply["ok"] = true;
+      reply["data"] = method.StartsWith("widget.")
+        ? await WidgetCalls.Handle(connection, method, args)
+        : throw new Plugins.HttpError(400, $"unknown call {method}");
+    } catch (Plugins.HttpError e) {
+      reply["ok"] = false;
+      reply["error"] = e.Message;
+    } catch (Exception e) {
+      logger.LogError(e, "call from host {HostId} failed", connection.host.id);
+      reply["ok"] = false;
+      reply["error"] = "server error";
+    }
+    try {
+      await connection.Send(reply);
+    } catch (Exception) {
+      // the host is gone; it fails its waiting call itself
+    }
+  }
+
   static async Task Dispatch(HostConnection connection, JsonElement message, ILogger logger) {
     var userId = connection.userId;
     switch (message.GetProperty("type").GetString()) {
@@ -198,6 +223,11 @@ public static class HostSocket {
         }
         break;
       }
+      case "call": {
+        // Off the receive loop (D17): a call may take a while (an upload of a large widget).
+        _ = Call(connection, message.Clone(), logger);
+        break;
+      }
       case "sync": {
         // A long pass of host requests: never on this receive loop (D17).
         if (connection.daemon) {
@@ -281,8 +311,8 @@ public static class HostSocket {
   }
 
   // Overview lists only need a nudge to refetch.
-  public static void PublishHost(string hostId, string kind, string? sessionId) {
-    Events.Publish(Events.HostTopic(hostId), new SseEvent("changed", JsonSerializer.Serialize(new { kind, hostId, sessionId })));
+  public static void PublishHost(string hostId, string kind, string? sessionId, string? widgetId = null) {
+    Events.Publish(Events.HostTopic(hostId), new SseEvent("changed", JsonSerializer.Serialize(new { kind, hostId, sessionId, widgetId })));
   }
 
   static async Task<JsonDocument?> Receive(WebSocket socket, CancellationToken ct) {

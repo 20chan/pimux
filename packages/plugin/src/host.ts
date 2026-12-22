@@ -21,6 +21,7 @@ import {
   type Scan,
   scanSession,
 } from './sessions.ts';
+import { globalWidgets, WidgetSync } from './widgets.ts';
 
 const USAGE = `usage: pi-agg host [-- <extra pi args>]
 
@@ -57,6 +58,8 @@ class HostDaemon {
   >();
   private connection: Connection;
   private syncTimers: NodeJS.Timeout[] = [];
+  // Global widgets are uploaded even with no pi open on the machine.
+  private widgets: WidgetSync;
   private readonly piBin: string;
   private readonly piArgs: string[];
 
@@ -73,10 +76,15 @@ class HostDaemon {
     );
     this.piArgs = piArgs;
     this.connection = connection(this);
+    this.widgets = new WidgetSync(
+      [globalWidgets(agentDir())],
+      (method, params) => this.connection.call(method, params),
+    );
   }
 
   start() {
     this.connection.start();
+    this.widgets.start();
     if (SYNC) {
       this.syncTimers.push(
         setInterval(
@@ -91,12 +99,14 @@ class HostDaemon {
     for (const timer of this.syncTimers) {
       clearTimeout(timer);
     }
+    this.widgets.stop();
     this.connection.stop();
     await Promise.all([...this.managed].map((m) => m.rpc.stop()));
   }
 
   /** After a reconnect the server has forgotten open dialogs. */
   onWelcome() {
+    this.widgets.onConnected();
     if (SYNC) {
       this.syncTimers.push(
         setTimeout(() => this.connection.send({ type: 'sync' }), SYNC_FIRST_MS),

@@ -1,17 +1,21 @@
 import { cn } from '@pi-aggregator/design';
+import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Prompt } from '#/lib/branch';
 import type { Access, SessionState, SessionSummary } from '#/lib/dtos';
 import { formatBytes, formatDateShortTime, homePath } from '#/lib/utils';
+import { sessionWidgetsQueryOptions } from '../queries';
+import { WidgetCard, WidgetsTab } from '../widgets';
 import { ArtifactsPanel } from './ArtifactsPanel';
 import { NameEditor } from './NameEditor';
 import { PromptList } from './PromptList';
 import { SessionControls } from './SessionControls';
 
-const TABS = ['prompts', 'files', 'info'] as const;
-type Tab = (typeof TABS)[number];
+const TABS = ['prompts', 'files', 'widgets', 'info'] as const;
+/** One of TABS, or `widget:<id>` for a widget pinned to the session. */
+type Tab = string;
 const TAB_KEY = 'agg-inspector-tab';
 
 export interface SessionInspectorProps {
@@ -143,32 +147,49 @@ function Info({
 
 /** Prompts, files and session info beside the transcript (xl), or in a drawer from ⋯. */
 export function SessionInspector(props: SessionInspectorProps) {
-  const [tab, setTab] = useState<Tab>(() => {
-    const saved = localStorage.getItem(TAB_KEY);
-    return TABS.includes(saved as Tab) ? (saved as Tab) : 'prompts';
-  });
+  const [tab, setTab] = useState<Tab>(
+    () => localStorage.getItem(TAB_KEY) ?? 'prompts',
+  );
+  const widgets = useQuery(sessionWidgetsQueryOptions(props.base));
+  const pinned = (widgets.data ?? []).filter((w) => w.pinned);
+  const tabs = [
+    ...TABS.map((t) => ({ key: t as Tab, label: t as string })),
+    ...pinned.map((w) => ({ key: `widget:${w.id}`, label: w.title ?? w.name })),
+  ];
+  // A saved tab may be a widget unpinned since (or not listed yet): show prompts meanwhile.
+  const shown = tabs.some((t) => t.key === tab) ? tab : 'prompts';
+  const pinnedId = shown.startsWith('widget:') ? shown.slice(7) : null;
+  const canDrive = props.access !== 'read';
   const pick = (next: Tab) => {
     localStorage.setItem(TAB_KEY, next);
     setTab(next);
   };
   return (
     <div className="flex flex-col min-h-0 h-full">
-      <div className="h-9 shrink-0 grid grid-cols-3 text-sm" role="tablist">
-        {TABS.map((t) => (
+      <div
+        className="h-9 shrink-0 flex flex-row overflow-x-auto text-sm [scrollbar-width:none]"
+        role="tablist"
+      >
+        {tabs.map((t) => (
           <button
-            key={t}
+            key={t.key}
+            title={t.key.startsWith('widget:') ? t.label : undefined}
             type="button"
             role="tab"
-            aria-selected={tab === t}
+            aria-selected={shown === t.key}
             className={cn(
-              'cursor-pointer',
-              tab === t
+              'px-1.5 cursor-pointer whitespace-nowrap',
+              // The built-in tabs keep their width; pinned widgets share what is left, their titles cut.
+              t.key.startsWith('widget:')
+                ? 'flex-1 min-w-12 max-w-40 truncate'
+                : 'flex-1 shrink-0',
+              shown === t.key
                 ? 'text-fg shadow-[inset_0_-1px_0_var(--color-muted)]'
                 : 'text-muted hover:text-fg',
             )}
-            onClick={() => pick(t)}
+            onClick={() => pick(t.key)}
           >
-            {t}
+            {t.label}
           </button>
         ))}
         {props.onClose && (
@@ -182,8 +203,30 @@ export function SessionInspector(props: SessionInspectorProps) {
           </button>
         )}
       </div>
-      <div className="flex-1 overflow-y-auto pt-1">
-        {tab === 'prompts' && (
+      <div
+        className={cn(
+          'flex-1 pt-1',
+          pinnedId ? 'min-h-0 px-(--pane-x) pb-2' : 'overflow-y-auto',
+        )}
+      >
+        {pinnedId && (
+          <WidgetCard
+            key={pinnedId}
+            hostId={props.summary.hostId}
+            widgetId={pinnedId}
+            sessionBase={props.base}
+            canDrive={canDrive}
+            fill
+          />
+        )}
+        {shown === 'widgets' && (
+          <WidgetsTab
+            hostId={props.summary.hostId}
+            base={props.base}
+            canDrive={canDrive}
+          />
+        )}
+        {shown === 'prompts' && (
           <PromptList
             prompts={props.prompts}
             busy={props.busy}
@@ -191,7 +234,7 @@ export function SessionInspector(props: SessionInspectorProps) {
             onPick={props.onClose}
           />
         )}
-        {tab === 'files' && (
+        {shown === 'files' && (
           <div className="px-(--pane-x) py-2">
             <ArtifactsPanel
               canFetch={
@@ -200,7 +243,7 @@ export function SessionInspector(props: SessionInspectorProps) {
             />
           </div>
         )}
-        {tab === 'info' && <Info {...props} />}
+        {shown === 'info' && <Info {...props} />}
       </div>
     </div>
   );

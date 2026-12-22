@@ -9,6 +9,7 @@ import {
 import { type Config, loadConfig } from './config.ts';
 
 const CONFIG_POLL_MS = 5000;
+const CALL_TIMEOUT_MS = 30_000;
 
 export type ConnectionStatus =
   'connecting' | 'connected' | 'offline' | 'unauthorized';
@@ -36,6 +37,11 @@ export class Connection {
   private stopped = false;
   status: ConnectionStatus = 'connecting';
   private readonly options: ConnectionOptions;
+  private calls = new Map<
+    string,
+    { resolve: (data: unknown) => void; reject: (error: Error) => void }
+  >();
+  private callSeq = 0;
 
   constructor(options: ConnectionOptions) {
     this.options = options;
@@ -53,12 +59,45 @@ export class Connection {
     }
     this.ws?.close(1000, 'bye');
     this.ws = null;
+    this.failCalls('stopped');
   }
 
   get open() {
     return (
       this.ws?.readyState === WebSocket.OPEN && this.status === 'connected'
     );
+  }
+
+  /** A request to the server (`call`); rejects when not connected, on its error, or after 30 s. */
+  call(method: string, params: unknown): Promise<unknown> {
+    if (!this.open) {
+      return Promise.reject(new Error('not connected to pimux'));
+    }
+    const reqId = `c${++this.callSeq}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.calls.delete(reqId);
+        reject(new Error('pimux did not answer'));
+      }, CALL_TIMEOUT_MS);
+      this.calls.set(reqId, {
+        resolve: (data) => {
+          clearTimeout(timer);
+          resolve(data);
+        },
+        reject: (error) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+      });
+      this.send({ type: 'call', reqId, method, params });
+    });
+  }
+
+  private failCalls(reason: string) {
+    for (const { reject } of this.calls.values()) {
+      reject(new Error(reason));
+    }
+    this.calls.clear();
   }
 
   send(message: HostMessage) {
@@ -129,6 +168,16 @@ export class Connection {
       } catch {
         return;
       }
+      if (message.type === 'reply') {
+        const call = this.calls.get(message.reqId);
+        this.calls.delete(message.reqId);
+        if (message.ok) {
+          call?.resolve(message.data);
+        } else {
+          call?.reject(new Error(message.error ?? 'pimux error'));
+        }
+        return;
+      }
       if (message.type === 'welcome') {
         this.retry = 0;
         this.setStatus('connected');
@@ -141,6 +190,7 @@ export class Connection {
       if (this.ws !== ws) {
         return;
       }
+      this.failCalls('the connection to pimux closed');
       this.ws = null;
       if (e.code === CLOSE_UNAUTHORIZED || e.code === CLOSE_REVOKED) {
         this.setStatus('unauthorized');

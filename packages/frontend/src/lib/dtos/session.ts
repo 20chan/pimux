@@ -96,6 +96,8 @@ export interface PiMessage {
   toolCallId?: string;
   toolName?: string;
   isError?: boolean;
+  /** What the tool returned besides its text (widget_show: the widget it showed). */
+  details?: unknown;
   // bashExecution
   command?: string;
   output?: string;

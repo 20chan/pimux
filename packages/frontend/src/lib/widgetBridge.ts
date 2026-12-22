@@ -1,0 +1,65 @@
+/**
+ * What a widget's frame posts to the page (the bridge in `WidgetFrame.cs`), checked field by field: the frame runs
+ * HTML an agent wrote, so its messages are untrusted. Anything else is no message.
+ */
+export const CHANNEL = 'pimux-widget';
+
+export const SEND_MAX = 64 * 1024;
+const ID_MAX = 64;
+const OPS_MAX = 200;
+
+export type BridgeMessage =
+  | { kind: 'ready' }
+  | { kind: 'height'; px: number }
+  | { kind: 'error'; text: string }
+  | { kind: 'change'; id: string; ops: unknown[] }
+  | { kind: 'send'; id: string; json: string };
+
+const isId = (v: unknown): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= ID_MAX;
+
+export function bridgeMessage(data: unknown): BridgeMessage | undefined {
+  if (typeof data !== 'object' || data === null) {
+    return undefined;
+  }
+  const m = data as Record<string, unknown>;
+  if (m.channel !== CHANNEL) {
+    return undefined;
+  }
+  switch (m.kind) {
+    case 'ready':
+      return { kind: 'ready' };
+    case 'height':
+      return typeof m.px === 'number' && Number.isFinite(m.px) && m.px >= 0
+        ? { kind: 'height', px: m.px }
+        : undefined;
+    case 'error':
+      return typeof m.text === 'string' && m.text !== ''
+        ? { kind: 'error', text: m.text.slice(0, 2000) }
+        : undefined;
+    case 'change':
+      // The ops themselves are the server's to check.
+      return isId(m.id) &&
+        Array.isArray(m.ops) &&
+        m.ops.length > 0 &&
+        m.ops.length <= OPS_MAX
+        ? { kind: 'change', id: m.id, ops: m.ops }
+        : undefined;
+    case 'send':
+      return isId(m.id) &&
+        typeof m.json === 'string' &&
+        m.json !== '' &&
+        m.json.length <= SEND_MAX
+        ? { kind: 'send', id: m.id, json: m.json }
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/** A widget's `pi.send` as the prompt the session's agent reads. */
+export const widgetSendText = (name: string, version: number, json: string) =>
+  `<widget-send widget="${name}" version="${version}">\n${json}\n</widget-send>`;
+
+/** The inline frame's height: what the widget measured, within bounds. */
+export const frameHeight = (px: number) => Math.min(640, Math.max(80, px));

@@ -123,6 +123,8 @@ export type HostMessage =
       tool?: ToolProgress;
     }
   | { type: 'ended'; sessionId: string }
+  /** A request of the plugin's own (widgets), answered by a `reply` with the same `reqId`. */
+  | { type: 'call'; reqId: string; method: string; params: unknown }
   /** Daemon: copy the sessions only on this machine's disk into the server (DiskSync). */
   | { type: 'sync' }
   /** `/pimux attach`: take this session over from the pi the host daemon runs it in. */
@@ -141,6 +143,14 @@ export type HostMessage =
 export type ServerMessage =
   | { type: 'welcome'; hostId: string; hostName: string }
   | { type: 'known'; sessionId: string; entryIds: string[] }
+  /** The answer to a `call`. */
+  | {
+      type: 'reply';
+      reqId: string;
+      ok: boolean;
+      data?: unknown;
+      error?: string;
+    }
   /**
    * A pi started by the host daemon runs this session; this pi holds a copy from when it opened the
    * file and won't see later changes. It stays out of the mirror until `/pimux attach`.

@@ -1,0 +1,157 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Aggregator.Sockets;
+
+// A widget version as its frame loads it: the stored HTML after the bridge script, under a policy that sandboxes it
+// without `allow-same-origin`, so it runs in an origin of its own and reaches none of pimux's login, storage or API (a
+// request it makes carries no cookie). The address is a sealed, expiring token: the frame needs no sign-in of its own.
+// The bridge gives the widget `pi.state`, `pi.send` and nothing else; the page relays both (`WidgetFrame.tsx`).
+public static partial class WidgetFrame {
+  static readonly TimeSpan TTL = TimeSpan.FromMinutes(10);
+
+  record Token(string u, string w, int v, long e);
+
+  public static string Url(string userId, string widgetId, int version) {
+    var token = new Token(userId, widgetId, version, DateTimeOffset.UtcNow.Add(TTL).ToUnixTimeSeconds());
+    return "/w/" + Crypto.Base64Url(Crypto.SealServer("widget-frame", JsonSerializer.SerializeToUtf8Bytes(token)));
+  }
+
+  public static (string userId, string widgetId, int version)? Open(string token) {
+    try {
+      var t = JsonSerializer.Deserialize<Token>(Crypto.OpenServer("widget-frame", Crypto.FromBase64Url(token)))!;
+      return DateTimeOffset.UtcNow.ToUnixTimeSeconds() <= t.e ? (t.u, t.w, t.v) : null;
+    } catch (Exception) {
+      return null;
+    }
+  }
+
+  // https resources and inline code (a widget is one file; libraries come from a CDN); nothing else, and no frames,
+  // forms or navigation of the page. 'unsafe-eval': charting and templating libraries compile code at run time.
+  public const string CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https:; "
+    + "style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; "
+    + "connect-src https:; worker-src blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; "
+    + "frame-ancestors 'self'; sandbox allow-scripts allow-modals";
+
+  // The bridge goes after a leading doctype (before it, the page would render in quirks mode), so it runs before any
+  // of the widget's own scripts.
+  public static string Page(string html) {
+    var script = $"<script>{BRIDGE}</script>";
+    var doctype = Doctype().Match(html);
+    return doctype.Success ? html[..doctype.Length] + script + html[doctype.Length..] : script + html;
+  }
+
+  [GeneratedRegex(@"^(?:\s|<!--[\s\S]*?-->)*<!doctype\s+html\b[^>]*>", RegexOptions.IgnoreCase)]
+  private static partial Regex Doctype();
+
+  // Messages are {channel: "pimux-widget", kind, ...}. To the page: ready, change {id, ops}, send {id, json},
+  // error {text}, height {px}. From the page: state {value, revision}, changed {id, ok, error}, sent {id, ok, error}.
+  // A change is shown at once; the ops still unanswered are applied again on top of every state the page sends, so the
+  // frame never shows its own change undone and redone (ops are idempotent, so a state that holds them is unchanged).
+  const string BRIDGE = """
+(() => {
+  const channel = "pimux-widget";
+  const post = (message) => { try { parent.postMessage({ channel, ...message }, "*"); } catch {} };
+  const text = (values) => values.map((v) => { try { return typeof v === "string" ? v : v instanceof Error ? String(v.stack || v) : JSON.stringify(v); } catch { return String(v); } }).join(" ").slice(0, 2000);
+  const original = console.error;
+  console.error = (...values) => { post({ kind: "error", text: text(values) }); original.apply(console, values); };
+  addEventListener("error", (e) => post({ kind: "error", text: text([e.error || e.message]) }));
+  addEventListener("unhandledrejection", (e) => post({ kind: "error", text: text([e.reason || "Unhandled promise rejection"]) }));
+  addEventListener("securitypolicyviolation", (e) => post({ kind: "error", text: "Blocked by the widget's security policy: " + e.violatedDirective + " " + (e.blockedURI || "") }));
+
+  const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const diff = (a, b, path, ops) => {
+    if (isObject(a) && isObject(b)) {
+      for (const k of Object.keys(a)) if (!(k in b) || b[k] === undefined) ops.push(["d", [...path, k]]);
+      for (const k of Object.keys(b)) {
+        if (b[k] === undefined) continue;
+        if (!(k in a)) ops.push(["s", [...path, k], b[k]]);
+        else if (!same(a[k], b[k])) diff(a[k], b[k], [...path, k], ops);
+      }
+    } else if (!same(a, b)) ops.push(["s", path, b]);
+    return ops;
+  };
+  const apply = (state, ops) => {
+    const next = JSON.parse(JSON.stringify(state));
+    let root = next;
+    for (const [kind, path, value] of ops) {
+      if (path.length === 0) { if (kind === "s" && isObject(value)) root = JSON.parse(JSON.stringify(value)); continue; }
+      let parent = root;
+      for (const step of path.slice(0, -1)) parent = parent == null ? undefined : parent[step];
+      if (parent == null || typeof parent !== "object") continue;
+      const last = path[path.length - 1];
+      if (kind === "s") parent[last] = JSON.parse(JSON.stringify(value));
+      else if (Array.isArray(parent)) parent.splice(last, 1);
+      else delete parent[last];
+    }
+    return root;
+  };
+
+  let base = {}, value = {}, loaded = false, count = 0;
+  const flights = new Map();
+  const watchers = new Set(), getters = [];
+  const show = () => {
+    value = [...flights.values()].reduce((s, f) => apply(s, f.ops), base);
+    for (const w of [...watchers]) { try { w(value); } catch (e) { console.error(e); } }
+  };
+  const nextId = () => ++count + "-" + Math.random().toString(36).slice(2);
+  const state = Object.freeze({
+    get value() { return value; },
+    get: () => loaded ? Promise.resolve(value) : new Promise((resolve) => getters.push(resolve)),
+    watch: (watcher) => { watchers.add(watcher); if (loaded) { try { watcher(value); } catch (e) { console.error(e); } } return () => watchers.delete(watcher); },
+    change: async (change) => {
+      if (!loaded) await state.get();
+      const draft = JSON.parse(JSON.stringify(value));
+      await change(draft);
+      const ops = diff(value, draft, [], []);
+      if (ops.length === 0) return;
+      const id = nextId();
+      const done = new Promise((resolve, reject) => flights.set(id, { ops, resolve, reject }));
+      show();
+      post({ kind: "change", id, ops });
+      return done;
+    },
+  });
+  const sends = new Map();
+  const send = (data) => new Promise((resolve, reject) => {
+    const json = JSON.stringify(data);
+    if (json === undefined) return reject(new Error("pi.send: the value is not JSON"));
+    if (json.length > 65536) return reject(new Error("pi.send: at most 64 KB of JSON"));
+    const id = nextId();
+    sends.set(id, { resolve, reject });
+    post({ kind: "send", id, json });
+  });
+  addEventListener("message", (event) => {
+    if (event.source !== parent) return;
+    const m = event.data;
+    if (!m || m.channel !== channel) return;
+    if (m.kind === "state" && isObject(m.value)) {
+      base = m.value;
+      const first = !loaded;
+      loaded = true;
+      show();
+      if (first) for (const resolve of getters.splice(0)) resolve(value);
+    }
+    if (m.kind === "changed" && flights.has(m.id)) {
+      const flight = flights.get(m.id);
+      flights.delete(m.id);
+      if (m.ok) flight.resolve(); else { show(); flight.reject(new Error(String(m.error))); }
+    }
+    if (m.kind === "sent" && sends.has(m.id)) {
+      const { resolve, reject } = sends.get(m.id);
+      sends.delete(m.id);
+      if (m.ok) resolve(); else reject(new Error(String(m.error)));
+    }
+  });
+  Object.defineProperty(globalThis, "pi", { value: Object.freeze({ state, send }), enumerable: false });
+  let height = 0;
+  const measure = () => {
+    const px = Math.ceil(document.documentElement.scrollHeight);
+    if (px !== height) { height = px; post({ kind: "height", px }); }
+  };
+  addEventListener("load", () => { measure(); new ResizeObserver(measure).observe(document.documentElement); });
+  post({ kind: "ready" });
+})();
+""";
+}

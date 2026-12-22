@@ -12,6 +12,7 @@ export default defineConfig({
     proxy: {
       '/api': { target: api, changeOrigin: false, ws: true },
       '/ws': { target: api, ws: true },
+      '/w/': { target: api },
     },
   },
   resolve: { tsconfigPaths: true },

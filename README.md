@@ -25,6 +25,9 @@ phone-friendly web app.
   thinking level, compact, rename (the same name as pi's `/name`), and answer extension dialogs.
 - **Headless sessions**: with the optional host daemon, start new sessions and stop them with no
   terminal open. Prompting a closed session starts pi on it again in the background.
+- **Widgets**: the agent writes small HTML apps (a chart, a form, a checklist, a preview) that
+  show in the web app, inline in the transcript or pinned as a tab, with state shared live between
+  you, your teammates and the agent. See [Widgets](#widgets).
 - **Files and images**: attach images to prompts, see every image a session produced, and fetch
   files from the machine.
 - **Notifications**: install it as an app (PWA) and get push notifications when an agent
@@ -227,6 +230,31 @@ WantedBy=default.target
 ```
 
 `systemctl --user enable --now pi-agg`. Sessions it started stop when it stops.
+
+## Widgets
+
+A widget is an HTML file the agent writes with its normal tools; the plugin uploads every change.
+
+- **Where:** `<project>/.pi/widgets/<name>/widget.html` (that project's sessions) or
+  `~/.pi/agent/widgets/<name>/widget.html` (every session on the machine), with an optional
+  `widget.json` (`{ "title", "description" }`). One file, at most 2 MiB; libraries may load from
+  https CDNs.
+- **Showing:** `widget_show({ name, pin? })` puts it inline under the call in the transcript;
+  `pin` also adds it as a tab beside the session. Every session's **widgets** tab lists its
+  machine's global widgets and its project's. Each save is a version; step through them on the
+  widget's bar.
+- **Shared state:** `pi.state` in the widget's script is one JSON object on the server, live for
+  everyone who has it open (changes by others show at once). The agent reads and changes it with
+  `widget_state` and `widget_set_state`.
+- **Talking to the agent:** `pi.send(value)` sends a prompt from the person who clicked,
+  `<widget-send widget="…" version="…">` with the value.
+- **Isolation:** each widget runs in a sandboxed frame with an origin of its own: it can't read the
+  login, call pimux's API, or touch the page or the machine. Reading a widget follows the machine's
+  read access; changing its state or sending needs drive access.
+
+The plugin ships a guide for the agent, the `pimux-widgets` skill, which pi offers whenever the
+plugin is loaded. Widgets stay on the server (encrypted like transcripts), so they work while the
+machine is off; the agent's tools need the machine's pi connected.
 
 ## Hosting
 

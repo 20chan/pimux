@@ -1,7 +1,10 @@
 import { cn } from '@pi-aggregator/design';
+import { use } from 'react';
 import type { ContentBlock, PiMessage, ToolProgress } from '#/lib/dtos';
+import { WidgetCard } from '../widgets/WidgetCard';
 import { FileFetch } from './FileFetch';
 import { blocksOf, ImageBlock } from './ImageBlock';
+import { AccessContext, useSessionBase } from './SessionBaseContext';
 
 type ToolCall = Extract<ContentBlock, { type: 'toolCall' }>;
 
@@ -99,6 +102,9 @@ export function ToolCallView({
           )}
         </div>
       </details>
+      {call.name === 'widget_show' && result && !result.isError && (
+        <ShownWidget details={result.details} />
+      )}
       {/* Screenshots and images the agent looked at stay visible while the call is collapsed. */}
       {images.map((block, i) => (
         <ImageBlock
@@ -107,6 +113,27 @@ export function ToolCallView({
           block={block as Extract<typeof block, { type: 'image' }>}
         />
       ))}
+    </div>
+  );
+}
+
+/** What widget_show showed, inline under the call (its newest version: later edits show here too). */
+function ShownWidget({ details }: { details: unknown }) {
+  const base = useSessionBase();
+  const access = use(AccessContext);
+  const widgetId = (details as { widgetId?: unknown } | undefined)?.widgetId;
+  const hostId = /^\/api\/hosts\/([^/]+)\//.exec(base)?.[1];
+  if (typeof widgetId !== 'string' || !hostId) {
+    return null;
+  }
+  return (
+    <div className="mt-1">
+      <WidgetCard
+        hostId={hostId}
+        widgetId={widgetId}
+        sessionBase={base}
+        canDrive={access !== 'read'}
+      />
     </div>
   );
 }
