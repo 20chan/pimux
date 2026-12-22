@@ -6,19 +6,21 @@ namespace Aggregator;
 // upload with the same content as the newest is no version. `scope` is "global" (`~/.pi/agent/widgets`) or the
 // project folder whose `.pi/widgets` holds it.
 public record struct Widget(string id, string hostId, string scope, string name, string? title, string? description,
-    int latest, DateTime createdAt, DateTime updatedAt) {
+    int latest, DateTime createdAt, DateTime updatedAt, DateTime? removedAt) {
   public const string GLOBAL = "global";
   public const int MAX_HTML_BYTES = 2 * 1024 * 1024;
 
   record Meta(string scope, string name, string? title, string? description);
 
-  const string COLUMNS = "id, hostId, enc, latest, createdAt, updatedAt";
+  public const int MAX_ERRORS = 20;
+
+  const string COLUMNS = "id, hostId, enc, latest, createdAt, updatedAt, removedAt";
 
   static Widget Read(string userId, Microsoft.Data.Sqlite.SqliteDataReader reader) {
     var id = reader.GetString(0);
     var meta = Crypto.OpenJson<Meta>(userId, $"widget:{id}", (byte[])reader[2]);
     return new(id, reader.GetString(1), meta.scope, meta.name, meta.title, meta.description, reader.GetInt32(3),
-      reader.ReadTime(4), reader.ReadTime(5));
+      reader.ReadTime(4), reader.ReadTime(5), reader.ReadTimeOrNull(6));
   }
 
   static string Key(string userId, string scope, string name) =>
@@ -62,7 +64,7 @@ public record struct Widget(string id, string hostId, string scope, string name,
         upsert.Transaction = tx;
         upsert.CommandText = @"INSERT INTO widget (id, hostId, key, enc, latest, createdAt, updatedAt)
           VALUES ($id, $hostId, $key, $enc, $latest, $now, $now)
-          ON CONFLICT (id) DO UPDATE SET enc = excluded.enc, latest = excluded.latest,
+          ON CONFLICT (id) DO UPDATE SET enc = excluded.enc, latest = excluded.latest, removedAt = NULL,
             updatedAt = CASE WHEN $added THEN excluded.updatedAt ELSE updatedAt END";
         upsert.Parameters.AddWithValue("$id", id);
         upsert.Parameters.AddWithValue("$hostId", hostId);
@@ -84,6 +86,12 @@ public record struct Widget(string id, string hostId, string scope, string name,
         insert.Parameters.AddWithValue("$enc", Crypto.SealText(userId, $"widget-version:{id}:{version}", html));
         insert.Parameters.AddWithValue("$now", now);
         insert.ExecuteNonQuery();
+        // Errors are the newest version's: a new one starts clean.
+        using var clear = conn.CreateCommand();
+        clear.Transaction = tx;
+        clear.CommandText = "DELETE FROM widget_error WHERE widgetId = $id";
+        clear.Parameters.AddWithValue("$id", id);
+        clear.ExecuteNonQuery();
       }
       tx.Commit();
       return ((await Get(userId, id))!.Value, added);
@@ -111,10 +119,11 @@ public record struct Widget(string id, string hostId, string scope, string name,
     return reader.Read() ? Read(userId, reader) : null;
   }
 
-  public static async Task<Widget[]> List(string userId, string hostId) {
+  // Removed ones too with `removed`: the folder check compares against every widget of the machine.
+  public static async Task<Widget[]> List(string userId, string hostId, bool removed = false) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();
-    command.CommandText = $"SELECT {COLUMNS} FROM widget WHERE hostId = $hostId ORDER BY updatedAt DESC";
+    command.CommandText = $"SELECT {COLUMNS} FROM widget WHERE hostId = $hostId {(removed ? "" : "AND removedAt IS NULL")} ORDER BY updatedAt DESC";
     command.Parameters.AddWithValue("$hostId", hostId);
     using var reader = await command.ExecuteReaderAsync();
     var result = new List<Widget>();
@@ -181,6 +190,71 @@ public record struct Widget(string id, string hostId, string scope, string name,
     } finally {
       changes.Release();
     }
+  }
+
+  /**
+   * The machine says which widget folders `scope` holds now: the others are marked removed (hidden, kept: a folder that
+   * comes back brings its widget back). Answers the widgets whose state changed.
+   */
+  public static async Task<string[]> Present(string userId, string hostId, string scope, IReadOnlySet<string> names) {
+    var changed = new List<string>();
+    using var conn = Database.User(userId);
+    foreach (var widget in (await List(userId, hostId, removed: true)).Where(w => w.scope == scope)) {
+      var gone = !names.Contains(widget.name);
+      if (gone == (widget.removedAt != null)) {
+        continue;
+      }
+      using var command = conn.CreateCommand();
+      command.CommandText = "UPDATE widget SET removedAt = $at WHERE id = $id";
+      command.Parameters.AddWithValue("$id", widget.id);
+      command.Parameters.AddWithValue("$at", gone ? Database.Now() : DBNull.Value);
+      await command.ExecuteNonQueryAsync();
+      changed.Add(widget.id);
+    }
+    return changed.ToArray();
+  }
+
+  record ErrorSecret(string text, string by);
+
+  public record struct ErrorReport(string text, string by, DateTime at);
+
+  // Keeps each text of the newest version once, the first MAX_ERRORS. Answers the ones new here.
+  public static async Task<ErrorReport[]> AddErrors(string userId, string id, int version, IEnumerable<string> texts, string by) {
+    using var conn = Database.User(userId);
+    var added = new List<ErrorReport>();
+    foreach (var text in texts.Distinct()) {
+      using var command = conn.CreateCommand();
+      command.CommandText = @"INSERT OR IGNORE INTO widget_error (widgetId, version, hash, enc, at)
+        SELECT $id, $version, $hash, $enc, $at
+        WHERE $version = (SELECT latest FROM widget WHERE id = $id)
+          AND (SELECT COUNT(*) FROM widget_error WHERE widgetId = $id AND version = $version) < $max";
+      var now = DateTime.UtcNow;
+      command.Parameters.AddWithValue("$id", id);
+      command.Parameters.AddWithValue("$version", version);
+      command.Parameters.AddWithValue("$hash", Crypto.Mac(userId, System.Text.Encoding.UTF8.GetBytes($"{id}\0{version}\0{text}")));
+      command.Parameters.AddWithValue("$enc", Crypto.SealJson(userId, $"widget-error:{id}", new ErrorSecret(text, by)));
+      command.Parameters.AddWithValue("$at", Database.Time(now));
+      command.Parameters.AddWithValue("$max", MAX_ERRORS);
+      if (await command.ExecuteNonQueryAsync() > 0) {
+        added.Add(new(text, by, now));
+      }
+    }
+    return added.ToArray();
+  }
+
+  public static async Task<ErrorReport[]> Errors(string userId, string id) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = @"SELECT e.enc, e.at FROM widget_error e JOIN widget w ON w.id = e.widgetId
+      WHERE e.widgetId = $id AND e.version = w.latest ORDER BY e.at";
+    command.Parameters.AddWithValue("$id", id);
+    using var reader = await command.ExecuteReaderAsync();
+    var result = new List<ErrorReport>();
+    while (reader.Read()) {
+      var secret = Crypto.OpenJson<ErrorSecret>(userId, $"widget-error:{id}", (byte[])reader[0]);
+      result.Add(new(secret.text, secret.by, reader.ReadTime(1)));
+    }
+    return result.ToArray();
   }
 
   public static async Task<HashSet<string>> Pinned(string userId, string sessionId) {

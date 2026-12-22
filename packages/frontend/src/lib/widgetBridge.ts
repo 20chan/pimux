@@ -7,13 +7,18 @@ export const CHANNEL = 'pimux-widget';
 export const SEND_MAX = 64 * 1024;
 const ID_MAX = 64;
 const OPS_MAX = 200;
+const PRESENCE_MAX = 4096;
+const ANSWER_MAX = 1024 * 1024;
 
 export type BridgeMessage =
   | { kind: 'ready' }
   | { kind: 'height'; px: number }
   | { kind: 'error'; text: string }
   | { kind: 'change'; id: string; ops: unknown[] }
-  | { kind: 'send'; id: string; json: string };
+  | { kind: 'send'; id: string; json: string }
+  | { kind: 'presence-set'; json: string }
+  | { kind: 'answer'; id: string; ok: true; json?: string }
+  | { kind: 'answer'; id: string; ok: false; error: string };
 
 const isId = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= ID_MAX;
@@ -52,6 +57,26 @@ export function bridgeMessage(data: unknown): BridgeMessage | undefined {
         m.json.length <= SEND_MAX
         ? { kind: 'send', id: m.id, json: m.json }
         : undefined;
+    case 'presence-set':
+      return typeof m.json === 'string' && m.json.length <= PRESENCE_MAX
+        ? { kind: 'presence-set', json: m.json }
+        : undefined;
+    case 'answer':
+      if (!isId(m.id)) {
+        return undefined;
+      }
+      if (m.ok === true) {
+        return m.json === undefined ||
+          (typeof m.json === 'string' && m.json.length <= ANSWER_MAX)
+          ? { kind: 'answer', id: m.id, ok: true, json: m.json }
+          : undefined;
+      }
+      return {
+        kind: 'answer',
+        id: m.id,
+        ok: false,
+        error: String(m.error ?? 'failed').slice(0, 2000),
+      };
     default:
       return undefined;
   }

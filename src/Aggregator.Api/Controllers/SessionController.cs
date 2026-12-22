@@ -93,7 +93,8 @@ public class SessionController: Controller {
 
   [HttpGet("events")]
   public async Task HostEvents() {
-    var topics = (await Host.ListVisible(HttpContext.User.UserId())).Select(h => Sockets.Events.HostTopic(h.host.id)).ToArray();
+    var topics = (await Host.ListVisible(HttpContext.User.UserId())).Select(h => Sockets.Events.HostTopic(h.host.id))
+      .Append(Sockets.Events.UserTopic(HttpContext.User.UserId())).ToArray();
     var channel = Sockets.Events.Subscribe(topics);
     try {
       Sockets.Events.Begin(HttpContext);

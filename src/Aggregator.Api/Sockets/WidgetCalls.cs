@@ -15,6 +15,16 @@ public static partial class WidgetCalls {
     var host = connection.host;
     var userId = host.userId;
     var scope = Scope(args);
+    if (method == "widget.present") {
+      // The folders a scope holds now; the others' widgets are marked removed.
+      var names = args.TryGetProperty("names", out var list) && list.ValueKind == JsonValueKind.Array
+        ? list.EnumerateArray().Select(v => v.GetString()).OfType<string>().Where(n => Name().IsMatch(n)).ToHashSet()
+        : throw new HttpError(400, "names is a list");
+      foreach (var id in await Widget.Present(userId, host.id, scope, names)) {
+        HostSocket.PublishHost(host.id, "widget", null, id);
+      }
+      return null;
+    }
     var name = Str(args, "name") is { } n && Name().IsMatch(n) ? n : throw new HttpError(400, "a widget's name is its folder's: letters, digits, '.', '_', '-'");
     switch (method) {
       case "widget.upload": {
@@ -54,6 +64,26 @@ public static partial class WidgetCalls {
         var (state, revision) = await Widget.Change(userId, widget.id, ops);
         HostSocket.PublishHost(host.id, "widget", null, widget.id);
         return new JsonObject { ["state"] = state, ["revision"] = revision };
+      }
+      case "widget.frames": {
+        var widget = await Require(userId, host.id, scope, name);
+        return JsonSerializer.SerializeToNode(WidgetFrames.People(widget.id).Select(p => new {
+          p.frame, p.name, p.since, p.visible, p.version, p.value,
+        }), JsonSerializerOptions.Web);
+      }
+      case "widget.run": {
+        var widget = await Require(userId, host.id, scope, name);
+        var frame = Str(args, "frame") ?? throw new HttpError(400, "frame is required (widget_frames lists them)");
+        var code = Str(args, "code") ?? throw new HttpError(400, "code is required");
+        var wait = args.TryGetProperty("waitMs", out var w) && w.TryGetInt32(out var ms) ? ms : WidgetFrames.WAIT_DEFAULT_MS;
+        return new JsonObject { ["value"] = await WidgetFrames.Run(widget.id, frame, code, wait) };
+      }
+      case "widget.errors": {
+        var widget = await Require(userId, host.id, scope, name);
+        return new JsonObject {
+          ["version"] = widget.latest,
+          ["errors"] = JsonSerializer.SerializeToNode(await Widget.Errors(userId, widget.id), JsonSerializerOptions.Web),
+        };
       }
       default:
         throw new HttpError(400, $"unknown call {method}");

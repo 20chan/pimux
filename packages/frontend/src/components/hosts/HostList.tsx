@@ -5,12 +5,14 @@ import { renameHost, revokeHost } from '#/lib/api';
 import type { HostSummary } from '#/lib/dtos';
 import { formatAgo } from '#/lib/utils';
 import { buttonClass, dangerButtonClass, inputClass } from '../ui';
+import { HostWidgets } from '../widgets';
 import { HostSharing } from './HostSharing';
 
 function HostRow({ host }: { host: HostSummary }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [widgets, setWidgets] = useState(false);
   const owner = host.access === 'owner';
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ['hosts'] });
@@ -67,6 +69,18 @@ function HostRow({ host }: { host: HostSummary }) {
               ? `seen ${formatAgo(host.lastSeenAt)}`
               : 'never connected'}
       </span>
+      {!revoked && name === null && (
+        <span className="flex flex-row gap-1">
+          <button
+            type="button"
+            className={buttonClass}
+            aria-expanded={widgets}
+            onClick={() => setWidgets(!widgets)}
+          >
+            widgets
+          </button>
+        </span>
+      )}
       {owner && !revoked && name === null && (
         <span className="flex flex-row gap-1">
           <button
@@ -101,6 +115,11 @@ function HostRow({ host }: { host: HostSummary }) {
             revoke
           </button>
         </span>
+      )}
+      {widgets && (
+        <div className="w-full">
+          <HostWidgets hostId={host.id} canDrive={host.access !== 'read'} />
+        </div>
       )}
       {sharing && (
         <div className="w-full">

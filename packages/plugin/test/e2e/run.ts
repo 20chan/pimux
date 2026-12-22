@@ -1839,6 +1839,126 @@ try {
   );
 
   await step(
+    'widgets: presence, the agent runs code in a frame, frame errors reach it, a deleted folder hides its widget',
+    async () => {
+      const { rm, mkdir, writeFile } = await import('node:fs/promises');
+      type W = { id: string; name: string };
+      type Person = { frame: string; name: string; value: unknown };
+      const list = () => web.req<W[]>('GET', `${firstBase()}/widgets`);
+      const id = (await list()).find((w) => w.name === 'demo')?.id as string;
+      const widget = `/api/hosts/${hostId()}/widgets/${id}`;
+      const sessionId = firstBase().split('/').at(-1) as string;
+      const prompt = (text: string) =>
+        web.req('POST', `${firstBase()}/prompt`, { text, deliverAs: 'steer' });
+      const entries = async () =>
+        JSON.stringify(
+          await web.req<EntryRow[]>('GET', `${firstBase()}/entries?limit=60`),
+        );
+      const events = web.sse('/api/events');
+      try {
+        await sleep(300);
+        const people = await web.req<Person[]>('PUT', `${widget}/frames/f1`, {
+          version: 2,
+          visible: true,
+          value: '{"tab":"b"}',
+          sessionId,
+        });
+        assert.deepEqual(
+          people.map((p) => [p.frame, p.name, p.value]),
+          [['f1', 'alice', { tab: 'b' }]],
+        );
+        await waitFor('others see it open', async () =>
+          events.events.some((e) => e.event === 'presence'),
+        );
+        await assert.rejects(
+          bob.req('PUT', `${widget}/frames/f1`, {
+            version: 2,
+            visible: true,
+          }),
+          /404|409/,
+        );
+
+        await prompt('tool widget_frames {"name":"demo"}');
+        await waitFor(
+          'the agent lists the frame',
+          async () => (await entries()).includes('\\"tab\\":\\"b\\"'),
+          30_000,
+        );
+
+        await prompt(
+          'tool widget_run {"name":"demo","frame":"f1","code":"return 1 + 1"}',
+        );
+        const run = await waitFor(
+          'the code reaches the page',
+          async () =>
+            events.events.find((e) => e.event === 'widget-run')?.data as
+              | { frame: string; askId: string; code: string }
+              | undefined,
+          30_000,
+        );
+        assert.equal(run.frame, 'f1');
+        assert.equal(run.code, 'return 1 + 1');
+        await web.req('POST', `${widget}/frames/f1/answer`, {
+          askId: run.askId,
+          ok: true,
+          json: '{"answered":2}',
+        });
+        await waitFor(
+          "the agent gets the frame's answer",
+          async () => (await entries()).includes('answered'),
+          30_000,
+        );
+
+        const error = {
+          version: 2,
+          sessionId,
+          texts: ['TypeError: boom'],
+        };
+        await web.req('POST', `${widget}/errors`, error);
+        await web.req('POST', `${widget}/errors`, error);
+        await prompt('after the error');
+        await waitFor(
+          'the error reaches the session',
+          async () => (await entries()).includes('pimux-widget-errors'),
+          30_000,
+        );
+        assert.equal(
+          (await entries()).split('TypeError: boom').length - 1,
+          1,
+          'reported once, though sent twice',
+        );
+
+        await web.req('DELETE', `${widget}/frames/f1`);
+        assert.deepEqual(
+          (await web.req<{ people: Person[] }>('GET', widget)).people,
+          [],
+        );
+      } finally {
+        events.stop();
+      }
+
+      const proj = join(dirs?.cwd as string, '.pi', 'widgets', 'proj');
+      const hostList = () =>
+        web.req<W[]>('GET', `/api/hosts/${hostId()}/widgets`);
+      assert.ok((await hostList()).some((w) => w.name === 'proj'));
+      await rm(proj, { recursive: true });
+      await waitFor(
+        'a deleted folder hides its widget',
+        async () => !(await list()).some((w) => w.name === 'proj'),
+        30_000,
+      );
+      assert.ok(!(await hostList()).some((w) => w.name === 'proj'));
+      await mkdir(proj);
+      await writeFile(join(proj, 'widget.html'), '<p>project</p>');
+      await waitFor(
+        'it comes back with its folder',
+        async () => (await list()).some((w) => w.name === 'proj'),
+        30_000,
+      );
+    },
+  );
+
+  await step(
     'storage used: per machine, per session, per account',
     async () => {
       type Usage = {

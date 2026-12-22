@@ -1,4 +1,4 @@
-import type { WidgetDetail, WidgetSummary } from '../dtos';
+import type { WidgetDetail, WidgetPerson, WidgetSummary } from '../dtos';
 import { api } from './http';
 
 /** `base` is a session's API path: its host's global widgets and its project's. */
@@ -23,3 +23,50 @@ export const changeWidgetState = (hostId: string, id: string, ops: unknown[]) =>
 
 export const pinWidget = (base: string, id: string, pinned: boolean) =>
   api<void>(`${base}/widgets/${id}/pin`, { method: 'PUT', body: { pinned } });
+
+/** Every widget of a machine, of all its projects. */
+export const fetchHostWidgets = (hostId: string) =>
+  api<WidgetSummary[]>(`/api/hosts/${hostId}/widgets`);
+
+const framePath = (hostId: string, id: string, frame: string) =>
+  `/api/hosts/${hostId}/widgets/${id}/frames/${frame}`;
+
+/** This page has the frame open: sent at its load, every 15 s and on a change. Answers who has the widget open. */
+export const reportWidgetFrame = (
+  hostId: string,
+  id: string,
+  frame: string,
+  body: {
+    version: number;
+    visible: boolean;
+    value: string | null;
+    sessionId: string | null;
+  },
+) => api<WidgetPerson[]>(framePath(hostId, id, frame), { method: 'PUT', body });
+
+/** Survives the page closing (keepalive), so others see it gone at once rather than after a timeout. */
+export const closeWidgetFrame = (hostId: string, id: string, frame: string) =>
+  fetch(framePath(hostId, id, frame), {
+    method: 'DELETE',
+    headers: { 'X-Requested-With': 'agg' },
+    keepalive: true,
+  }).catch(() => undefined);
+
+/** What the agent's `widget_run` code answered in this frame. */
+export const answerWidgetRun = (
+  hostId: string,
+  id: string,
+  frame: string,
+  body: { askId: string; ok: boolean; json?: string; error?: string },
+) =>
+  api<void>(`${framePath(hostId, id, frame)}/answer`, { method: 'POST', body });
+
+export const reportWidgetErrors = (
+  hostId: string,
+  id: string,
+  body: { version: number; sessionId: string | null; texts: string[] },
+) =>
+  api<void>(`/api/hosts/${hostId}/widgets/${id}/errors`, {
+    method: 'POST',
+    body,
+  });

@@ -143,6 +143,16 @@ export type HostMessage =
 export type ServerMessage =
   | { type: 'welcome'; hostId: string; hostName: string }
   | { type: 'known'; sessionId: string; entryIds: string[] }
+  /** Errors a frame of a widget hit, for this session's agent (steered into its run, or waiting for the next). */
+  | {
+      type: 'widget_errors';
+      sessionId: string;
+      name: string;
+      /** "global", or the project folder. */
+      scope: string;
+      version: number;
+      errors: { text: string; by: string }[];
+    }
   /** The answer to a `call`. */
   | {
       type: 'reply';

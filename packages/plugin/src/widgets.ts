@@ -67,6 +67,20 @@ export async function readWidget(
   return { name, title, description, html, hash };
 }
 
+/** The widget folders `dir` holds (a valid name and a widget.html, of any size); none when it doesn't exist. */
+export async function widgetNames(dir: string): Promise<string[]> {
+  const names = await readdir(dir).catch(() => [] as string[]);
+  const present = await Promise.all(
+    names.map(async (name) =>
+      WIDGET_NAME.test(name) &&
+      (await stat(join(dir, name, 'widget.html')).catch(() => null))?.isFile()
+        ? name
+        : null,
+    ),
+  );
+  return present.filter((n): n is string => n !== null).sort();
+}
+
 export async function readWidgets(dir: string): Promise<WidgetFiles[]> {
   const names = await readdir(dir).catch(() => [] as string[]);
   const widgets = await Promise.all(names.map((name) => readWidget(dir, name)));
@@ -80,6 +94,8 @@ const DEBOUNCE_MS = 300;
 export class WidgetSync {
   /** scope \0 name → the hash last uploaded from this process. */
   private sent = new Map<string, string>();
+  /** scope → the folder names last reported (a deleted folder hides its widget). */
+  private reported = new Map<string, string>();
   private watchers: FSWatcher[] = [];
   private timer: NodeJS.Timeout | null = null;
   private interval: NodeJS.Timeout | null = null;
@@ -119,6 +135,7 @@ export class WidgetSync {
   /** After a (re)connect the server may lack anything: upload all again (it skips what it has). */
   onConnected() {
     this.sent.clear();
+    this.reported.clear();
     this.schedule();
   }
 
@@ -183,6 +200,16 @@ export class WidgetSync {
             this.sent.set(key, files.hash);
           } catch {
             // offline or refused: the next rescan tries again
+          }
+        }
+        const names = await widgetNames(scope.dir);
+        const list = names.join('\0');
+        if (this.reported.get(scope.scope) !== list) {
+          try {
+            await this.call('widget.present', { scope: scope.scope, names });
+            this.reported.set(scope.scope, list);
+          } catch {
+            // the next rescan tries again
           }
         }
       }

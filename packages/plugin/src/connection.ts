@@ -71,8 +71,12 @@ export class Connection {
     );
   }
 
-  /** A request to the server (`call`); rejects when not connected, on its error, or after 30 s. */
-  call(method: string, params: unknown): Promise<unknown> {
+  /** A request to the server (`call`); rejects when not connected, on its error, or after `timeoutMs`. */
+  call(
+    method: string,
+    params: unknown,
+    timeoutMs = CALL_TIMEOUT_MS,
+  ): Promise<unknown> {
     if (!this.open) {
       return Promise.reject(new Error('not connected to pimux'));
     }
@@ -81,7 +85,7 @@ export class Connection {
       const timer = setTimeout(() => {
         this.calls.delete(reqId);
         reject(new Error('pimux did not answer'));
-      }, CALL_TIMEOUT_MS);
+      }, timeoutMs);
       this.calls.set(reqId, {
         resolve: (data) => {
           clearTimeout(timer);

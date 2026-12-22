@@ -6,7 +6,8 @@ namespace Aggregator.Sockets;
 // A widget version as its frame loads it: the stored HTML after the bridge script, under a policy that sandboxes it
 // without `allow-same-origin`, so it runs in an origin of its own and reaches none of pimux's login, storage or API (a
 // request it makes carries no cookie). The address is a sealed, expiring token: the frame needs no sign-in of its own.
-// The bridge gives the widget `pi.state`, `pi.send` and nothing else; the page relays both (`WidgetFrame.tsx`).
+// The bridge gives the widget `pi.state`, `pi.send` and `pi.presence`, and runs the agent's `widget_run` code; the page
+// relays all of it (`WidgetFrame.tsx`).
 public static partial class WidgetFrame {
   static readonly TimeSpan TTL = TimeSpan.FromMinutes(10);
 
@@ -45,7 +46,8 @@ public static partial class WidgetFrame {
   private static partial Regex Doctype();
 
   // Messages are {channel: "pimux-widget", kind, ...}. To the page: ready, change {id, ops}, send {id, json},
-  // error {text}, height {px}. From the page: state {value, revision}, changed {id, ok, error}, sent {id, ok, error}.
+  // error {text}, height {px}, presence-set {json}, answer {id, ok, json | error}. From the page: state {value,
+  // revision}, changed {id, ok, error}, sent {id, ok, error}, presence {people}, run {id, code}.
   // A change is shown at once; the ops still unanswered are applied again on top of every state the page sends, so the
   // frame never shows its own change undone and redone (ops are idempotent, so a state that holds them is unchanged).
   const string BRIDGE = """
@@ -113,6 +115,32 @@ public static partial class WidgetFrame {
       return done;
     },
   });
+  let people = [], peopleKnown = false;
+  const presenceWatchers = new Set();
+  let presenceJson, presenceSent = 0, presenceTimer;
+  const presence = Object.freeze({
+    get people() { return people; },
+    get me() { return people.find((p) => p.me); },
+    watch: (watcher) => { presenceWatchers.add(watcher); if (peopleKnown) { try { watcher(people); } catch (e) { console.error(e); } } return () => presenceWatchers.delete(watcher); },
+    set: (v) => {
+      const json = JSON.stringify(v === undefined ? null : v);
+      if (json.length > 4096) throw new Error("pi.presence.set: at most 4 KB of JSON");
+      presenceJson = json;
+      if (presenceTimer !== undefined) return;
+      presenceTimer = setTimeout(() => { presenceTimer = undefined; presenceSent = Date.now(); post({ kind: "presence-set", json: presenceJson }); }, Math.max(0, presenceSent + 100 - Date.now()));
+    },
+  });
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  const run = async (id, code) => {
+    try {
+      const v = await new AsyncFunction(code)();
+      let json;
+      try { json = v === undefined ? undefined : JSON.stringify(v); } catch (e) { throw new Error("The value is not JSON: " + (e && e.message)); }
+      post({ kind: "answer", id, ok: true, json });
+    } catch (e) {
+      post({ kind: "answer", id, ok: false, error: String((e && e.stack) || e).slice(0, 2000) });
+    }
+  };
   const sends = new Map();
   const send = (data) => new Promise((resolve, reject) => {
     const json = JSON.stringify(data);
@@ -138,13 +166,19 @@ public static partial class WidgetFrame {
       flights.delete(m.id);
       if (m.ok) flight.resolve(); else { show(); flight.reject(new Error(String(m.error))); }
     }
+    if (m.kind === "presence" && Array.isArray(m.people)) {
+      people = Object.freeze(m.people);
+      peopleKnown = true;
+      for (const w of [...presenceWatchers]) { try { w(people); } catch (e) { console.error(e); } }
+    }
+    if (m.kind === "run" && typeof m.id === "string" && typeof m.code === "string") run(m.id, m.code);
     if (m.kind === "sent" && sends.has(m.id)) {
       const { resolve, reject } = sends.get(m.id);
       sends.delete(m.id);
       if (m.ok) resolve(); else reject(new Error(String(m.error)));
     }
   });
-  Object.defineProperty(globalThis, "pi", { value: Object.freeze({ state, send }), enumerable: false });
+  Object.defineProperty(globalThis, "pi", { value: Object.freeze({ state, send, presence }), enumerable: false });
   let height = 0;
   const measure = () => {
     const px = Math.ceil(document.documentElement.scrollHeight);

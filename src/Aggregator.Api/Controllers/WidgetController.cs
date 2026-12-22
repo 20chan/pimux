@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aggregator.Plugins;
 using Aggregator.Sockets;
@@ -21,6 +22,13 @@ public class WidgetController: Controller {
       .Select(w => Summary(w, pinned.Contains(w.id))));
   }
 
+  // Every widget of the machine, its project ones with their folder: the machines page.
+  [HttpGet("api/hosts/{hostId}/widgets")]
+  public async Task<IActionResult> ForHost(string hostId) {
+    var (host, _) = await Access.Require(HttpContext.User, hostId, Access.READ);
+    return Ok((await Widget.List(host.userId, host.id)).Select(w => Summary(w, false)));
+  }
+
   [HttpGet("api/hosts/{hostId}/widgets/{id}")]
   public async Task<IActionResult> Get(string hostId, string id) {
     var (host, widget) = await Resolve(hostId, id, Access.READ);
@@ -30,6 +38,7 @@ public class WidgetController: Controller {
       .Select(v => (JsonNode)new JsonObject { ["version"] = v.version, ["createdAt"] = v.createdAt }).ToArray());
     detail["state"] = state;
     detail["revision"] = revision;
+    detail["people"] = JsonSerializer.SerializeToNode(WidgetFrames.People(widget.id), JsonSerializerOptions.Web);
     return Content(detail.ToJsonString(), "application/json");
   }
 
@@ -53,6 +62,57 @@ public class WidgetController: Controller {
     var (_, revision) = await Widget.Change(host.userId, widget.id, req.ops);
     HostSocket.PublishHost(host.id, "widget", null, widget.id);
     return Ok(new { revision });
+  }
+
+  public record FrameReport(int version, bool visible, string? value, string? sessionId);
+
+  // A page's frame of the widget is open (sent at its load, every 15 s, and when it changes): presence.
+  [HttpPut("api/hosts/{hostId}/widgets/{id}/frames/{frame}")]
+  public async Task<IActionResult> ReportFrame(string hostId, string id, string frame, [FromBody] FrameReport req) {
+    var (host, widget) = await Resolve(hostId, id, Access.READ);
+    var me = await Aggregator.User.Get(HttpContext.User.UserId()) ?? throw new HttpError(401, "no such user");
+    return Ok(WidgetFrames.Report(host, widget.id, frame, me.id, me.name, req.version, req.visible, req.value, req.sessionId));
+  }
+
+  [HttpDelete("api/hosts/{hostId}/widgets/{id}/frames/{frame}")]
+  public IActionResult CloseFrame(string hostId, string id, string frame) {
+    WidgetFrames.Close(id, frame, HttpContext.User.UserId());
+    return NoContent();
+  }
+
+  public record FrameAnswer([Required] string askId, bool ok, string? json, string? error);
+
+  // What code the agent ran in this frame (widget_run) answered.
+  [HttpPost("api/hosts/{hostId}/widgets/{id}/frames/{frame}/answer")]
+  public IActionResult Answer(string hostId, string id, string frame, [FromBody] FrameAnswer req) {
+    WidgetFrames.Answer(id, frame, HttpContext.User.UserId(), req.askId, req.ok, req.json, req.error?[..Math.Min(req.error.Length, 2000)]);
+    return NoContent();
+  }
+
+  public record ErrorsReport(int version, string? sessionId, [Required] string[] texts);
+
+  // Errors a frame hit (console errors, uncaught errors, blocked resources): kept for the newest version, and new ones
+  // go to the session the frame is shown in, for its agent, when the reporter could prompt it anyway.
+  [HttpPost("api/hosts/{hostId}/widgets/{id}/errors")]
+  public async Task<IActionResult> Errors(string hostId, string id, [FromBody] ErrorsReport req) {
+    var (host, widget) = await Resolve(hostId, id, Access.READ);
+    var me = await Aggregator.User.Get(HttpContext.User.UserId()) ?? throw new HttpError(401, "no such user");
+    var texts = req.texts.Where(t => !string.IsNullOrWhiteSpace(t)).Take(Widget.MAX_ERRORS)
+      .Select(t => t[..Math.Min(t.Length, 2000)]);
+    var added = await Widget.AddErrors(host.userId, widget.id, req.version, texts, me.name);
+    if (added.Length > 0 && req.sessionId != null && await Access.LevelOf(host, me.id) != Access.READ
+        && HostHub.Get(host.userId, req.sessionId) is { } live
+        && live.info.hostId == host.id) {
+      await live.connection.Send(new JsonObject {
+        ["type"] = "widget_errors",
+        ["sessionId"] = req.sessionId,
+        ["name"] = widget.name,
+        ["scope"] = widget.scope,
+        ["version"] = req.version,
+        ["errors"] = new JsonArray(added.Select(e => (JsonNode)new JsonObject { ["text"] = e.text, ["by"] = e.by }).ToArray()),
+      });
+    }
+    return NoContent();
   }
 
   public record PinRequest(bool pinned);
@@ -97,6 +157,9 @@ public class WidgetController: Controller {
     ["latest"] = w.latest,
     ["updatedAt"] = w.updatedAt,
     ["pinned"] = pinned,
+    // A project widget's folder: on the machines page, where widgets of several projects show together.
+    ["folder"] = w.scope == Widget.GLOBAL ? null : w.scope,
+    ["removed"] = w.removedAt != null,
   };
 
   async Task<(Host host, Widget widget)> Resolve(string hostId, string id, string level) {

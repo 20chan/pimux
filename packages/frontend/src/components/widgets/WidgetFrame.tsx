@@ -1,6 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { changeWidgetState, fetchWidgetFrame, sendPrompt } from '#/lib/api';
+import {
+  answerWidgetRun,
+  changeWidgetState,
+  closeWidgetFrame,
+  fetchWidgetFrame,
+  reportWidgetErrors,
+  reportWidgetFrame,
+  sendPrompt,
+} from '#/lib/api';
 import type { WidgetDetail } from '#/lib/dtos';
 import {
   bridgeMessage,
@@ -9,10 +17,14 @@ import {
   widgetSendText,
 } from '#/lib/widgetBridge';
 import { widgetQueryOptions } from '../queries';
+import { WIDGET_RUN_EVENT, type WidgetRun } from '../sessions/useHostEvents';
+
+const REPORT_MS = 15_000;
 
 /**
  * One version of a widget in its sandboxed frame (served by `/w/<token>`, an origin of its own). The page relays the
- * bridge: the shared state in, the frame's changes to the server, its sends as prompts to the session.
+ * bridge: the shared state and who has it open in, the frame's changes to the server, its sends as prompts to the
+ * session, its errors to the agent, and the agent's `widget_run` code in and its answer back.
  */
 export function WidgetFrame({
   hostId,
@@ -39,6 +51,14 @@ export function WidgetFrame({
   const [failed, setFailed] = useState<string>();
   const [ready, setReady] = useState(false);
   const [height, setHeight] = useState(160);
+  // This frame's id for presence and widget_run: one per mount, a new version is a new frame.
+  const [frameId] = useState(() => crypto.randomUUID());
+  const presenceValue = useRef<string | null>(null);
+  const reported = useRef(new Set<string>());
+  const pendingErrors = useRef<string[]>([]);
+  const errorTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The path ends with the session id: where errors go for the agent.
+  const sessionId = sessionBase?.split('/').at(-1) ?? null;
 
   useEffect(() => {
     let current = true;
@@ -65,6 +85,92 @@ export function WidgetFrame({
     }
   }, [ready, widget.revision]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: people come from the same query as the widget
+  useEffect(() => {
+    if (ready) {
+      post({
+        kind: 'presence',
+        people: widget.people.map((p) => ({ ...p, me: p.frame === frameId })),
+      });
+    }
+  }, [ready, widget.people]);
+
+  const report = useEffectEvent(() =>
+    reportWidgetFrame(hostId, widget.id, frameId, {
+      version,
+      visible: document.visibilityState === 'visible',
+      value: presenceValue.current,
+      sessionId,
+    }).then(
+      (people) =>
+        queryClient.setQueryData<WidgetDetail>(
+          widgetQueryOptions(hostId, widget.id).queryKey,
+          (old) => old && { ...old, people },
+        ),
+      () => undefined,
+    ),
+  );
+  useEffect(() => {
+    if (!ready) {
+      return;
+    }
+    void report();
+    const timer = setInterval(() => void report(), REPORT_MS);
+    const onVisibility = () => void report();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [ready]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one frame id per mount
+  useEffect(() => {
+    const close = () => void closeWidgetFrame(hostId, widget.id, frameId);
+    addEventListener('pagehide', close);
+    return () => {
+      removeEventListener('pagehide', close);
+      close();
+    };
+  }, []);
+
+  const onRun = useEffectEvent((event: Event) => {
+    const run = (event as CustomEvent<WidgetRun>).detail;
+    if (run.frame !== frameId || run.widgetId !== widget.id) {
+      return;
+    }
+    if (ready) {
+      post({ kind: 'run', id: run.askId, code: run.code });
+    } else {
+      void answerWidgetRun(hostId, widget.id, frameId, {
+        askId: run.askId,
+        ok: false,
+        error: 'the widget has not loaded yet',
+      });
+    }
+  });
+  useEffect(() => {
+    addEventListener(WIDGET_RUN_EVENT, onRun);
+    return () => removeEventListener(WIDGET_RUN_EVENT, onRun);
+  }, []);
+
+  // Each text once per frame, in batches: a widget erroring in a loop sends one request a second at most.
+  const reportError = (text: string) => {
+    if (reported.current.has(text) || reported.current.size >= 20) {
+      return;
+    }
+    reported.current.add(text);
+    pendingErrors.current.push(text);
+    errorTimer.current ??= setTimeout(() => {
+      errorTimer.current = undefined;
+      const texts = pendingErrors.current.splice(0);
+      void reportWidgetErrors(hostId, widget.id, {
+        version,
+        sessionId,
+        texts,
+      }).catch(() => undefined);
+    }, 1000);
+  };
+
   const refetch = () =>
     queryClient.invalidateQueries(widgetQueryOptions(hostId, widget.id));
   const onMessage = useEffectEvent(async (event: MessageEvent) => {
@@ -85,6 +191,18 @@ export function WidgetFrame({
         return;
       case 'error':
         onError?.(message.text);
+        reportError(message.text);
+        return;
+      case 'presence-set':
+        presenceValue.current = message.json;
+        void report();
+        return;
+      case 'answer':
+        void answerWidgetRun(hostId, widget.id, frameId, {
+          askId: message.id,
+          ok: message.ok,
+          ...(message.ok ? { json: message.json } : { error: message.error }),
+        }).catch(() => undefined);
         return;
       case 'change':
         try {

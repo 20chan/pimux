@@ -64,6 +64,14 @@ export function WidgetCard({
           {widget.title ?? widget.name}
         </span>
         <span className="text-muted shrink-0">· {widget.scope}</span>
+        {widget.people.length > 0 && (
+          <span
+            className="text-muted shrink-0"
+            title={[...new Set(widget.people.map((p) => p.name))].join(', ')}
+          >
+            · {new Set(widget.people.map((p) => p.person)).size} open
+          </span>
+        )}
         {errors.length > 0 && (
           <span
             className="text-red shrink-0"

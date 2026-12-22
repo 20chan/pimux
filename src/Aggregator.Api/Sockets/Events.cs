@@ -12,6 +12,8 @@ public static class Events {
 
   public static string SessionTopic(string userId, string sessionId) => $"session:{userId}/{sessionId}";
   public static string HostTopic(string hostId) => $"host:{hostId}";
+  // One person's pages: what is meant for their browser alone (code to run in a widget frame they have open).
+  public static string UserTopic(string userId) => $"user:{userId}";
 
   public static Channel<SseEvent> Subscribe(params string[] topicNames) {
     // Bounded + drop: one slow phone must not grow server memory; it resyncs on reconnect.
