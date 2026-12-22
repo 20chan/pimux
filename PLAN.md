@@ -46,7 +46,7 @@ Legend: ⬜ todo · 🟨 in progress · ✅ done · ⏸ parked
 ## 2. Components
 
 ### 2.1 Plugin: `packages/plugin` (pi package)
-Uses only the public extension API (verified against pi 1.4.0, `dist/core/extensions/types.d.ts`).
+Uses only the public extension API (verified against pi 1.4.0 and 1.11.0, `dist/core/extensions/types.d.ts`).
 
 | Need | API |
 |---|---|
@@ -290,7 +290,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 - [x] Plugin: `/pimux login` + code input, `aggregator.json`, socket with reconnect; resync via `known` (D13)
 - [x] `/ws/host`, HostHub, encrypted `entry` writes
 - [x] SSE endpoint; session list and transcript view (markdown, tool calls, thinking)
-- [x] e2e harness: real pi 1.4.0 in RPC mode + fake OpenAI-compatible LLM + real server
+- [x] e2e harness: real pi (1.4.0, now 1.11.0) in RPC mode + fake OpenAI-compatible LLM + real server
 - **Done when:** a TUI session on the desktop streams live to the phone and survives a server restart.
 
 **M2: drive + queue**
@@ -383,6 +383,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-22 · ops · pi 1.4.0 → 1.11.0 (managed install; 1.4.0 kept beside it). e2e 52/52 from source and bundle on 1.11, no plugin changes needed; the plugin still accepts ^1.4.0.
 - 2026-12-22 · widgets · Widgets phase 2 (D21): presence (`pi.presence`, `N open` on the card), `widget_frames`/`widget_run`/`widget_errors` tools, frame errors steered into the session, deleted folders hide their widget, a machine's widgets under machines → widgets. e2e step plus a real-browser check (two people, a `widget_run` click, an error, closing tabs). Left: version diffs (phase 3).
 - 2026-12-22 · M5 · Headless sessions survive a daemon restart (D20): keepers in their own systemd scopes, reattach, stable daemon id. e2e step restarts the daemon with a dialog open; checked by hand that a keeper outlives `systemctl --user stop` of the unit that started it. Sessions started by a daemon before this still stop at its next restart.
 - 2026-12-22 · widgets · HTML widgets phase 1 (D19): file sync, versions, shared state, `pi.send`, sandboxed frames, inline/widgets tab/pinned tabs, agent tools and skill; plugin↔server `call`/`reply`; fake LLM `tool <name> <json>`. Left: presence, `widget_run`, frame errors to the agent, deleting widgets whose folder is gone, a machine-level widgets page.
