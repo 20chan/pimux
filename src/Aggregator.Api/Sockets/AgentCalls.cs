@@ -45,8 +45,9 @@ public static class AgentCalls {
         for (var i = 0; i < 120 && HostHub.Get(userId, sessionId) == null; i++) {
           await Task.Delay(250);
         }
-        // Once its row exists (its pi connected). Nests under the session that asked for it (the caller's own, never one it merely names).
-        if (Str(args, "from") is { } from && connection.sessionIds.ContainsKey(from) && from != sessionId) {
+        // Once its row exists (its pi connected). Nests under the session that asked for it: the caller's own, never one
+        // it merely names.
+        if (await Caller(connection, Str(args, "from")) is { } from && from != sessionId) {
           await Session.SetInvokedBy(userId, sessionId, from);
         }
         HostSocket.PublishHost(host.id, "session", sessionId);
@@ -177,6 +178,21 @@ public static class AgentCalls {
       throw new HttpError(403, $"agents are off for {host.name}: its owner turns them on under machines in the web app");
     }
     return host;
+  }
+
+  // The calling pi's session: the one it names, if its connection carries it; else (a plugin from before `from`) the
+  // connection's only top-level session (the others a pi's connection carries are its subagent children).
+  static async Task<string?> Caller(HostConnection connection, string? from) {
+    if (from != null) {
+      return connection.sessionIds.ContainsKey(from) ? from : null;
+    }
+    var own = new List<string>();
+    foreach (var id in connection.sessionIds.Keys) {
+      if (await Session.Get(connection.userId, id) is { parentSessionId: null }) {
+        own.Add(id);
+      }
+    }
+    return own.Count == 1 ? own[0] : null;
   }
 
   static async Task<Session> Require(string userId, Host host, string sessionId) {
