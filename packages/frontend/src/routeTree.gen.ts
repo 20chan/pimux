@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SettingsAdminRouteImport } from './routes/settings_.admin'
 import { Route as SHostIdSessionIdRouteImport } from './routes/s.$hostId.$sessionId'
+import { Route as SHostIdSessionIdWWidgetIdRouteImport } from './routes/s.$hostId.$sessionId_.w.$widgetId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,6 +47,12 @@ const SHostIdSessionIdRoute = SHostIdSessionIdRouteImport.update({
   path: '/s/$hostId/$sessionId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SHostIdSessionIdWWidgetIdRoute =
+  SHostIdSessionIdWWidgetIdRouteImport.update({
+    id: '/s/$hostId/$sessionId_/w/$widgetId',
+    path: '/s/$hostId/$sessionId/w/$widgetId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -54,6 +61,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/settings/admin': typeof SettingsAdminRoute
   '/s/$hostId/$sessionId': typeof SHostIdSessionIdRoute
+  '/s/$hostId/$sessionId/w/$widgetId': typeof SHostIdSessionIdWWidgetIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -62,6 +70,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/settings/admin': typeof SettingsAdminRoute
   '/s/$hostId/$sessionId': typeof SHostIdSessionIdRoute
+  '/s/$hostId/$sessionId/w/$widgetId': typeof SHostIdSessionIdWWidgetIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -71,6 +80,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/settings_/admin': typeof SettingsAdminRoute
   '/s/$hostId/$sessionId': typeof SHostIdSessionIdRoute
+  '/s/$hostId/$sessionId_/w/$widgetId': typeof SHostIdSessionIdWWidgetIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -81,6 +91,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/settings/admin'
     | '/s/$hostId/$sessionId'
+    | '/s/$hostId/$sessionId/w/$widgetId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -89,6 +100,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/settings/admin'
     | '/s/$hostId/$sessionId'
+    | '/s/$hostId/$sessionId/w/$widgetId'
   id:
     | '__root__'
     | '/'
@@ -97,6 +109,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/settings_/admin'
     | '/s/$hostId/$sessionId'
+    | '/s/$hostId/$sessionId_/w/$widgetId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -106,6 +119,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SettingsAdminRoute: typeof SettingsAdminRoute
   SHostIdSessionIdRoute: typeof SHostIdSessionIdRoute
+  SHostIdSessionIdWWidgetIdRoute: typeof SHostIdSessionIdWWidgetIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -152,6 +166,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SHostIdSessionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/s/$hostId/$sessionId_/w/$widgetId': {
+      id: '/s/$hostId/$sessionId_/w/$widgetId'
+      path: '/s/$hostId/$sessionId/w/$widgetId'
+      fullPath: '/s/$hostId/$sessionId/w/$widgetId'
+      preLoaderRoute: typeof SHostIdSessionIdWWidgetIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -162,6 +183,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SettingsAdminRoute: SettingsAdminRoute,
   SHostIdSessionIdRoute: SHostIdSessionIdRoute,
+  SHostIdSessionIdWWidgetIdRoute: SHostIdSessionIdWWidgetIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

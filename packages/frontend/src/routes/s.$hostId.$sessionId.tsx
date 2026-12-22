@@ -37,9 +37,11 @@ function RouteComponent() {
   const stream = useSessionStream(hostId, sessionId);
   const base = sessionPath(hostId, sessionId);
   const canDrive = summary.access !== 'read';
+  // Wide enough for a wide widget pinned there; the transcript keeps the rest.
   const [inspectorWidth, setInspectorWidth, resetInspectorWidth] = usePaneWidth(
     'inspector',
     340,
+    { max: Number.POSITIVE_INFINITY, share: 0.65 },
   );
   const [drawer, setDrawer] = useState(false);
   const forkable = canDrive && stream.state?.daemon && stream.state.connected;

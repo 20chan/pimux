@@ -2,12 +2,19 @@ import { useState } from 'react';
 
 const MIN = 180;
 const MAX = 560;
-const clamp = (px: number) =>
-  Math.round(Math.min(MAX, Math.max(MIN, px), window.innerWidth / 2));
 
-/** Width of a left pane in px, remembered per pane. */
-export function usePaneWidth(key: string, initial: number) {
+/**
+ * Width of a pane in px, remembered per pane: at most `max` px and `share` of the window (a pane showing wide widgets
+ * goes further than the navigator).
+ */
+export function usePaneWidth(
+  key: string,
+  initial: number,
+  { max = MAX, share = 0.5 }: { max?: number; share?: number } = {},
+) {
   const storageKey = `agg-pane-${key}`;
+  const clamp = (px: number) =>
+    Math.round(Math.min(max, Math.max(MIN, px), window.innerWidth * share));
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem(storageKey));
     return saved ? clamp(saved) : initial;
@@ -49,7 +56,6 @@ export function PaneDivider({
       aria-label={label}
       aria-valuenow={width}
       aria-valuemin={MIN}
-      aria-valuemax={MAX}
       tabIndex={0}
       className={`group relative self-stretch w-(--layout-padding) cursor-col-resize touch-none select-none focus:outline-none ${className}`}
       onPointerDown={(e) => {

@@ -290,6 +290,9 @@ A widget is an HTML file the agent writes with its normal tools; the plugin uplo
   version's HTML. Deleting a widget's folder hides it; writing the folder again brings it back.
 - **Where else:** pinned widgets stay loaded while other tabs show; machines → widgets lists every
   widget of a machine.
+- **Wide widgets:** drag the pane beside a session wider (up to about two thirds of the window), or
+  open a widget on a page of its own with ⤢ on its bar (`/s/<host>/<session>/w/<widget>`), as wide
+  as the window, with `pi.send` still going to its session.
 - **Isolation:** each widget runs in a sandboxed frame with an origin of its own: it can't read the
   login, call pimux's API, or touch the page or the machine. Reading a widget follows the machine's
   read access; changing its state or sending needs drive access.

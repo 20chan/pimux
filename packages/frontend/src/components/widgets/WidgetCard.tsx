@@ -1,6 +1,13 @@
 import { cn } from '@pi-aggregator/design';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Pin, PinOff } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  Pin,
+  PinOff,
+} from 'lucide-react';
 import { useState } from 'react';
 import { pinWidget } from '#/lib/api';
 import { sessionWidgetsQueryOptions, widgetQueryOptions } from '../queries';
@@ -13,12 +20,15 @@ export function WidgetCard({
   sessionBase,
   canDrive,
   fill,
+  page,
 }: {
   hostId: string;
   widgetId: string;
   sessionBase?: string;
   canDrive: boolean;
   fill?: boolean;
+  /** It is the widget's own page: no button to open it there. */
+  page?: boolean;
 }) {
   const queryClient = useQueryClient();
   const detail = useQuery(widgetQueryOptions(hostId, widgetId));
@@ -103,6 +113,21 @@ export function WidgetCard({
           >
             <ChevronRight size={14} />
           </button>
+          {sessionBase && !page && (
+            <Link
+              to="/s/$hostId/$sessionId/w/$widgetId"
+              params={{
+                hostId,
+                sessionId: sessionBase.split('/').at(-1) as string,
+                widgetId,
+              }}
+              aria-label="open on a page of its own"
+              title="open on a page of its own (wide)"
+              className={button}
+            >
+              <Maximize2 size={12} />
+            </Link>
+          )}
           {sessionBase && canDrive && (
             <button
               type="button"
