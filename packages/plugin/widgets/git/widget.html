@@ -88,6 +88,8 @@
   };
 
   let commits = [], more = false, status = null, selected = null, people = [];
+  // The history's state, so a redraw (presence changes redraw the list) never hides an error behind "No commits yet".
+  let loaded = false, listError = null;
 
   // Unified diff → files → hunks → rows with old and new line numbers.
   function parsePatch(patch) {
@@ -131,7 +133,8 @@
       // Big files start folded; the rest open.
       const details = el("details", { class: "file" },
         el("summary", {},
-          el("span", { class: "path", text: f.from && f.from !== f.path ? `${f.from} → ${f.path}` : f.path }),
+          // rtl cuts a long path from its start; bdi keeps the path itself left to right (".pi/…" keeps its dot).
+          el("span", { class: "path" }, el("bdi", { text: f.from && f.from !== f.path ? `${f.from} → ${f.path}` : f.path })),
           f.tag ? el("span", { class: "tag", text: f.tag }) : null,
           f.tag === "untracked" ? null : el("span", { class: "plus", text: `+${f.add}` }),
           f.tag === "untracked" ? null : el("span", { class: "minus", text: `−${f.del}` })),
@@ -145,6 +148,14 @@
   function renderList() {
     const list = $("list");
     list.replaceChildren();
+    if (listError) {
+      list.append(el("div", { class: "error", text: String(listError.message || listError) }));
+      return;
+    }
+    if (!loaded) {
+      list.append(el("div", { class: "empty", text: "Loading…" }));
+      return;
+    }
     const viewing = (key) => people.filter((p) => !p.me && p.value && p.value.viewing === key).map((p) => p.name);
     const tag = (key) => viewing(key).map((name) => el("span", { class: "who", text: name }));
     if (status?.files.length) {
@@ -201,8 +212,10 @@
       commits = skip ? commits.concat(page.commits) : page.commits;
       more = page.more;
       if (!skip) $("branch").textContent = page.branch || "(no branch)";
-      renderList();
-    } catch (e) { fail($("list"), e); }
+      loaded = true;
+      listError = null;
+    } catch (e) { listError = e; }
+    renderList();
   }
 
   async function refresh() {

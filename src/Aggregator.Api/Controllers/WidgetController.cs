@@ -76,16 +76,25 @@ public class WidgetController: Controller {
     }
     var args = req.args is { ValueKind: JsonValueKind.Object } a ? JsonNode.Parse(a.GetRawText()) : new JsonObject();
     var message = new JsonObject { ["type"] = "git", ["op"] = req.op, ["args"] = args };
-    HostConnection target;
+    // The session's pi first (its own folder); the host daemon when it isn't running, or runs a plugin from before git.
     if (HostHub.Get(host.userId, session.id) is { readOnly: false } live) {
-      message["sessionId"] = session.id;
-      target = live.connection;
-    } else {
-      target = HostHub.Daemon(host.id)
-        ?? throw new HttpError(409, $"pi isn't running for this session, and {host.name} has no host daemon to read its git");
-      message["cwd"] = session.cwd;
+      try {
+        message["sessionId"] = session.id;
+        return Content((await live.connection.Request(message, TimeSpan.FromSeconds(30))).GetRawText(), "application/json");
+      } catch (HttpError e) when (e.Message.StartsWith("unsupported command")) {
+        message.Remove("sessionId");
+        message.Remove("reqId");
+      }
     }
-    var result = await target.Request(message, TimeSpan.FromSeconds(30));
+    var daemon = HostHub.Daemon(host.id)
+      ?? throw new HttpError(409, $"this session's pi can't read git (an older pimux plugin: /reload it), and {host.name} has no host daemon to do it");
+    message["cwd"] = session.cwd;
+    JsonElement result;
+    try {
+      result = await daemon.Request(message, TimeSpan.FromSeconds(30));
+    } catch (HttpError e) when (e.Message.StartsWith("unsupported command") || e.Message.Contains("predates")) {
+      throw new HttpError(409, $"pimux on {host.name} is older than git for widgets: /reload the session's pi, or update and restart the host daemon");
+    }
     return Content(result.GetRawText(), "application/json");
   }
 

@@ -258,7 +258,14 @@ export function SessionInspector(props: SessionInspectorProps) {
         )}
       </div>
       <div
-        className={cn('flex-1', pinnedId ? 'min-h-0' : 'pt-1 overflow-y-auto')}
+        className={cn(
+          'flex-1',
+          pinnedId
+            ? 'min-h-0'
+            : shown === 'widgets'
+              ? 'min-h-0 overflow-y-auto'
+              : 'pt-1 overflow-y-auto',
+        )}
       >
         {kept.map((id) => (
           <div key={id} className={id === pinnedId ? 'h-full' : 'hidden'}>

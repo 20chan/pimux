@@ -22,6 +22,7 @@ export function WidgetCard({
   fill,
   page,
   embedded,
+  titled = true,
 }: {
   hostId: string;
   widgetId: string;
@@ -32,6 +33,8 @@ export function WidgetCard({
   page?: boolean;
   /** Part of a list or pane (no box of its own); `fill` is too. */
   embedded?: boolean;
+  /** False under a header that already names it (a section of the widgets tab). */
+  titled?: boolean;
 }) {
   const queryClient = useQueryClient();
   const detail = useQuery(widgetQueryOptions(hostId, widgetId));
@@ -78,19 +81,24 @@ export function WidgetCard({
           fill || embedded ? 'px-(--pane-x)' : 'px-2',
         )}
       >
-        <span
-          className="font-bold truncate"
-          title={widget.description ?? undefined}
-        >
-          {widget.title ?? widget.name}
-        </span>
-        <span className="text-muted shrink-0">· {widget.scope}</span>
+        {titled && (
+          <>
+            <span
+              className="font-bold truncate"
+              title={widget.description ?? undefined}
+            >
+              {widget.title ?? widget.name}
+            </span>
+            <span className="text-muted shrink-0">· {widget.scope}</span>
+          </>
+        )}
         {widget.people.length > 0 && (
           <span
             className="text-muted shrink-0"
             title={[...new Set(widget.people.map((p) => p.name))].join(', ')}
           >
-            · {new Set(widget.people.map((p) => p.person)).size} open
+            {titled && '· '}
+            {new Set(widget.people.map((p) => p.person)).size} open
           </span>
         )}
         {errors.length > 0 && (
