@@ -11,3 +11,22 @@ test('homePath shows home directories as ~', () => {
   assert.equal(homePath('/srv/home/dev'), '/srv/home/dev');
   assert.equal(shortPath('/home/dev/app'), '~/app');
 });
+
+test('linkParts: web links open, code paths are shown after the text', async () => {
+  const { linkParts } = await import('../src/lib/utils/paths.ts');
+  assert.deepEqual(linkParts('https://x.dev/a', 'docs'), {
+    url: 'https://x.dev/a',
+  });
+  assert.deepEqual(linkParts('src/a.ts#L10', 'doSomething()'), {
+    target: 'src/a.ts#L10',
+  });
+  assert.deepEqual(linkParts('file:///repo/a.ts', 'a'), {
+    target: 'file:///repo/a.ts',
+  });
+  assert.deepEqual(linkParts('src/a.ts', 'src/a.ts'), {});
+  // Never a link, only shown.
+  assert.deepEqual(linkParts('javascript:alert(1)', 'x'), {
+    target: 'javascript:alert(1)',
+  });
+  assert.deepEqual(linkParts('', 'x'), {});
+});

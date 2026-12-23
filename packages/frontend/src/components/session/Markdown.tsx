@@ -1,6 +1,7 @@
 import { memo } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { linkParts } from '#/lib/utils/paths';
 
 // react-markdown renders no raw HTML by default: model output can't inject markup.
 const markdownClass = [
@@ -19,12 +20,24 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
     <div className={markdownClass}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        // Link targets as written: `a` below only makes web and mail ones links, the rest is text (as pi prints them).
+        urlTransform={(url, key) =>
+          key === 'href' ? url : defaultUrlTransform(url)
+        }
         components={{
-          a: ({ href, children }) => (
-            <a href={href} target="_blank" rel="noreferrer noopener">
-              {children}
-            </a>
-          ),
+          a: ({ href, children, node }) => {
+            const { url, target } = linkParts(href, textOf(node));
+            return url ? (
+              <a href={url} target="_blank" rel="noreferrer noopener">
+                {children}
+              </a>
+            ) : (
+              <>
+                {children}
+                {target && <span className="text-muted"> ({target})</span>}
+              </>
+            );
+          },
         }}
       >
         {text}
@@ -32,3 +45,9 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
     </div>
   );
 });
+
+type Node = { type: string; value?: string; children?: Node[] };
+
+/** The link's text as written (its code spans included), to tell whether it already shows the target. */
+const textOf = (node: Node | undefined): string =>
+  node?.value ?? node?.children?.map(textOf).join('') ?? '';

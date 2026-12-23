@@ -12,3 +12,19 @@ export function shortPath(path: string): string {
   const parts = home.split('/').filter(Boolean);
   return parts.length <= 2 ? home : `…/${parts.slice(-2).join('/')}`;
 }
+
+/**
+ * A Markdown link as pi's terminal shows it: only web and mail links open (in the browser); any other target, such as a
+ * code path (`src/a.ts#L10`), is printed after the text unless the text already shows it.
+ */
+export function linkParts(
+  href: string | undefined,
+  text: string,
+): { url?: string; target?: string } {
+  if (href && /^(https?|mailto):/i.test(href)) {
+    return { url: href };
+  }
+  return href && href !== text && `mailto:${text}` !== href
+    ? { target: href }
+    : {};
+}
