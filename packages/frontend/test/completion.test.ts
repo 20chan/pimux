@@ -123,8 +123,8 @@ test('slash actions: web commands run here, pi built-ins never reach the model, 
   assert.equal(slashAction('hello'), undefined);
 });
 
-test('kept lists narrow in the browser: commands by match, files while the machine answers', async () => {
-  const { filterCommands, narrowFiles } = await import(
+test('fzf: commands and held file results, with the positions it matched', async () => {
+  const { filterCommands, matchFiles } = await import(
     '../src/lib/completion.ts'
   );
   const commands = [
@@ -132,10 +132,12 @@ test('kept lists narrow in the browser: commands by match, files while the machi
     { name: 'review' },
     { name: 'pimux' },
   ];
+  const pim = filterCommands(commands, 'pim');
   assert.deepEqual(
-    filterCommands(commands, 'pim').map((c) => c.name),
+    pim.map((c) => c.item.name),
     ['pimux', 'skill:pimux-widgets'],
   );
+  assert.deepEqual([...pim[0].positions].sort(), [0, 1, 2]);
   assert.deepEqual(filterCommands(commands, 'zz'), []);
   assert.equal(filterCommands(commands, '').length, 3);
   const files = [
@@ -144,11 +146,16 @@ test('kept lists narrow in the browser: commands by match, files while the machi
     { path: 'README.md' },
   ];
   assert.deepEqual(
-    narrowFiles(files, 'card').map((f) => f.path),
+    matchFiles(files, 'wcard', true).map((f) => f.item.path),
     ['src/widgets/card.ts'],
   );
   assert.deepEqual(
-    narrowFiles(files, 'src/i').map((f) => f.path),
-    ['src/index.ts'],
+    matchFiles(files, 'src/i', true).map((f) => [
+      f.item.path,
+      [...f.positions],
+    ]),
+    [['src/index.ts', [0, 1, 2, 3, 4]]],
   );
+  // Fresh results keep the machine's order and all of them.
+  assert.equal(matchFiles(files, 'zzz', false).length, 3);
 });

@@ -3,14 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { completeCommands, completeFiles, fuzzy } from '../src/complete.ts';
-
-test('fuzzy: subsequences only, tighter and earlier matches first', () => {
-  assert.equal(fuzzy('xyz', 'widget.ts'), null);
-  const tight = fuzzy('wid', 'widget.ts') as number;
-  const loose = fuzzy('wid', 'web-indexer-daemon.ts') as number;
-  assert.ok(tight > loose);
-});
+import { completeCommands, completeFiles } from '../src/complete.ts';
 
 test('file completion: fuzzy over the folder, and a folder lists its entries, folders first', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pimux-complete-'));

@@ -1,3 +1,5 @@
+import { byLengthAsc, Fzf } from 'fzf';
+
 /**
  * The composer's completions, like pi's editor: `@` searches the session's files (a folder continues the search inside
  * it, a file goes in as a plain path), `/` at the start of the prompt lists commands.
@@ -165,64 +167,60 @@ export function webCommand(text: string): WebCommand | undefined {
   }
 }
 
-/** How well `query` matches `text` as a subsequence (higher is better), null when it doesn't: the plugin's scoring. */
-export function fuzzy(query: string, text: string): number | null {
-  const q = query.toLowerCase();
-  const t = text.toLowerCase();
-  if (!q) {
-    return 0;
-  }
-  let score = 0;
-  let at = -1;
-  for (const ch of q) {
-    const next = t.indexOf(ch, at + 1);
-    if (next < 0) {
-      return null;
-    }
-    score += next === at + 1 ? 3 : 1;
-    if (next === 0 || '/._-:'.includes(t[next - 1])) {
-      score += 2;
-    }
-    at = next;
-  }
-  return score - t.length * 0.01;
+/** A match and the positions in its text fzf matched (for highlighting). */
+export interface Matched<T> {
+  item: T;
+  positions: Set<number>;
 }
 
-/** The commands kept for a session, matching what is typed: names starting with it first, then the best matches. */
+/** The commands kept for a session, matching what is typed, as fzf ranks them (shorter names first among equals). */
 export function filterCommands<T extends { name: string }>(
   commands: T[],
   query: string,
-): T[] {
-  return commands
-    .map((c) => ({ c, score: fuzzy(query, c.name) }))
-    .filter((x) => x.score !== null)
-    .sort(
-      (a, b) =>
-        Number(b.c.name.startsWith(query)) -
-          Number(a.c.name.startsWith(query)) ||
-        (b.score as number) - (a.score as number) ||
-        a.c.name.localeCompare(b.c.name),
-    )
-    .map((x) => x.c);
+): Matched<T>[] {
+  // Over the shape fzf needs (its options can't be typed for a generic list), the items cast back.
+  const fzf = new Fzf<{ name: string }[]>(commands, {
+    selector: (c) => c.name,
+    tiebreakers: [byLengthAsc],
+  });
+  return fzf
+    .find(query)
+    .map(({ item, positions }) => ({ item: item as T, positions }));
 }
 
 /**
- * The last answer for this `@` token narrowed to what is typed now, shown while the machine answers the new query (a
- * folder query keeps that folder's entries).
+ * File results with the positions matched in their paths. A folder query ("src/wi") is a prefix of the path; otherwise
+ * fzf, as the machine ranked them. `narrow`: drop the ones that no longer match (an older answer shown while the next
+ * loads); else keep all, in the machine's order.
  */
-export function narrowFiles<T extends { path: string }>(
+export function matchFiles<T extends { path: string }>(
   files: T[],
   query: string,
-): T[] {
+  narrow: boolean,
+): Matched<T>[] {
   const slash = query.lastIndexOf('/');
   if (slash >= 0) {
     const dir = query.slice(0, slash + 1);
     const rest = query.slice(slash + 1).toLowerCase();
-    return files.filter(
-      (f) =>
-        f.path.startsWith(dir) &&
-        f.path.slice(dir.length).toLowerCase().startsWith(rest),
-    );
+    const prefix = new Set(Array.from({ length: query.length }, (_, i) => i));
+    return files
+      .filter(
+        (f) =>
+          !narrow ||
+          (f.path.startsWith(dir) &&
+            f.path.slice(dir.length).toLowerCase().startsWith(rest)),
+      )
+      .map((item) => ({ item, positions: prefix }));
   }
-  return files.filter((f) => fuzzy(query, f.path) !== null);
+  const found = new Map(
+    new Fzf<{ path: string }[]>(files, {
+      selector: (f) => f.path,
+      tiebreakers: [byLengthAsc],
+    })
+      .find(query)
+      .map(({ item, positions }) => [item as T, positions] as const),
+  );
+  return narrow
+    ? [...found].map(([item, positions]) => ({ item, positions }))
+    : files.map((item) => ({ item, positions: found.get(item) ?? new Set() }));
 }

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Fzf } from 'fzf';
 
 const LIMIT = 30;
 const COMMANDS_MAX = 500;
@@ -87,33 +88,27 @@ async function entries(cwd: string): Promise<string[]> {
   return paths;
 }
 
-/** How well `query` matches `text` as a subsequence: higher is better, null when it doesn't. */
-export function fuzzy(query: string, text: string): number | null {
-  const q = query.toLowerCase();
-  const t = text.toLowerCase();
-  if (!q) {
-    return 0;
+// fzf's byLengthAsc (its types don't resolve under nodenext): shorter first among equal scores.
+const shorter = <T>(
+  a: { item: T },
+  b: { item: T },
+  selector: (v: T) => string,
+) => selector(a.item).length - selector(b.item).length;
+
+// One fzf index per file list (rebuilt with it): fzf's v2 algorithm, shorter paths first among equal scores.
+const indexes = new WeakMap<string[], Fzf<string[]>>();
+const indexOf = (paths: string[]) => {
+  let index = indexes.get(paths);
+  if (!index) {
+    index = new Fzf(paths, { limit: LIMIT, tiebreakers: [shorter] });
+    indexes.set(paths, index);
   }
-  let score = 0;
-  let at = -1;
-  for (const ch of q) {
-    const next = t.indexOf(ch, at + 1);
-    if (next < 0) {
-      return null;
-    }
-    // Consecutive letters and letters after a separator count more.
-    score += next === at + 1 ? 3 : 1;
-    if (next === 0 || '/._-'.includes(t[next - 1])) {
-      score += 2;
-    }
-    at = next;
-  }
-  return score - t.length * 0.01;
-}
+  return index;
+};
 
 /**
- * Paths for `@`: a query with "/" lists that folder's entries starting with the rest (folders first); otherwise a
- * fuzzy match over every path, a match in the file's own name ranking first.
+ * Paths for `@`: a query with "/" lists that folder's entries starting with the rest (folders first); otherwise fzf over
+ * every path, as fzf ranks them.
  */
 export async function completeFiles(
   cwd: string,
@@ -139,22 +134,12 @@ export async function completeFiles(
       .slice(0, LIMIT)
       .map(({ p }) => ({ path: p, dir: p.endsWith('/') }));
   }
-  const scored: { path: string; score: number }[] = [];
-  for (const path of paths) {
-    const base = path.replace(/\/$/, '').split('/').at(-1) ?? path;
-    const inName = fuzzy(query, base);
-    const inPath = inName === null ? fuzzy(query, path) : null;
-    if (inName !== null || inPath !== null) {
-      scored.push({
-        path,
-        score: inName !== null ? inName + 10 : (inPath as number),
-      });
-    }
-  }
-  return scored
-    .sort((a, b) => b.score - a.score || a.path.length - b.path.length)
-    .slice(0, LIMIT)
-    .map(({ path }) => ({ path, dir: path.endsWith('/') }));
+  return indexOf(paths)
+    .find(query)
+    .map(({ item }: { item: string }) => ({
+      path: item,
+      dir: item.endsWith('/'),
+    }));
 }
 
 export interface CommandSuggestion {
@@ -168,23 +153,17 @@ export function completeCommands(
   commands: { name: string; description?: string; source: string }[],
   query: string,
 ): CommandSuggestion[] {
-  return (
-    commands
-      .map((c) => ({ c, score: fuzzy(query, c.name) }))
-      .filter((x) => x.score !== null)
-      .sort(
-        (a, b) =>
-          Number(b.c.name.startsWith(query)) -
-            Number(a.c.name.startsWith(query)) ||
-          (b.score as number) - (a.score as number) ||
-          a.c.name.localeCompare(b.c.name),
-      )
-      // An empty query is the whole list: the web keeps it and filters it as one types.
-      .slice(0, query ? LIMIT : COMMANDS_MAX)
-      .map(({ c }) => ({
-        name: c.name,
-        description: c.description,
-        source: c.source,
-      }))
-  );
+  // An empty query is the whole list: the web keeps it and filters it as one types.
+  const fzf = new Fzf(commands, {
+    selector: (c: { name: string }) => c.name,
+    limit: query ? LIMIT : COMMANDS_MAX,
+    tiebreakers: [shorter],
+  });
+  return fzf
+    .find(query)
+    .map(({ item: c }: { item: (typeof commands)[number] }) => ({
+      name: c.name,
+      description: c.description,
+      source: c.source,
+    }));
 }

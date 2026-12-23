@@ -22,7 +22,7 @@ import {
   type Completion,
   completionAt,
   filterCommands,
-  narrowFiles,
+  matchFiles,
   slashAction,
   WEB_COMMANDS,
 } from '#/lib/completion';
@@ -435,6 +435,38 @@ interface CompletionItem {
   label: string;
   detail?: string;
   tag?: string;
+  /** Characters fzf matched, as positions in label and detail. */
+  labelMarks?: Set<number>;
+  detailMarks?: Set<number>;
+}
+
+const shift = (positions: Set<number>, by: number) =>
+  new Set([...positions].map((p) => p + by));
+
+/** Text with the characters at `marks` stressed, as fzf shows its matches. */
+function Marked({ text, marks }: { text: string; marks?: Set<number> }) {
+  if (!marks?.size) {
+    return text;
+  }
+  const parts: { text: string; on: boolean; at: number }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const on = marks.has(i);
+    const last = parts.at(-1);
+    if (last?.on === on) {
+      last.text += text[i];
+    } else {
+      parts.push({ text: text[i], on, at: i });
+    }
+  }
+  return parts.map((p) =>
+    p.on ? (
+      <span key={p.at} className="text-fg font-bold">
+        {p.text}
+      </span>
+    ) : (
+      p.text
+    ),
+  );
 }
 
 /**
@@ -490,18 +522,18 @@ function useCompletion(
     lastFiles.current = { key, data: freshFiles };
   }
   // Waiting: the last answer narrowed to what is typed, or as it was when that leaves nothing (no blink).
-  const narrowed =
-    at?.kind === 'file' && lastFiles.current?.key === key
-      ? narrowFiles(lastFiles.current.data, at.query)
+  const held =
+    at?.kind === 'file' && !freshFiles && lastFiles.current?.key === key
+      ? lastFiles.current.data
       : undefined;
+  const narrowed = held && at ? matchFiles(held, at.query, true) : undefined;
   const shownFiles =
     at?.kind === 'file'
-      ? (freshFiles ??
-        (narrowed?.length
+      ? freshFiles
+        ? matchFiles(freshFiles, at.query, false)
+        : narrowed?.length
           ? narrowed
-          : lastFiles.current?.key === key
-            ? lastFiles.current.data
-            : undefined))
+          : held && matchFiles(held, '', false)
       : undefined;
 
   let items: CompletionItem[] = [];
@@ -510,7 +542,7 @@ function useCompletion(
     items = argumentItems(at.command, at.query, options.data);
     pending = !options.data;
   } else if (at?.kind === 'file') {
-    items = (shownFiles ?? []).map((f) => {
+    items = (shownFiles ?? []).map(({ item: f, positions }) => {
       const trimmed = f.path.replace(/\/$/, '');
       const cut = trimmed.lastIndexOf('/') + 1;
       return {
@@ -519,6 +551,8 @@ function useCompletion(
         dir: f.dir,
         label: trimmed.slice(cut) + (f.dir ? '/' : ''),
         detail: trimmed.slice(0, cut),
+        labelMarks: shift(positions, -cut),
+        detailMarks: positions,
       };
     });
     pending = !freshFiles;
@@ -526,13 +560,15 @@ function useCompletion(
     items = filterCommands(
       [...WEB_COMMANDS, ...(commands.data?.commands ?? [])],
       at.query,
-    ).map((c) => ({
+    ).map(({ item: c, positions }) => ({
       key: `${c.source}:${c.name}`,
       value: c.name,
       dir: false,
       label: `/${c.name}`,
       detail: c.description,
       tag: c.source,
+      // The label has a "/" before the name.
+      labelMarks: shift(positions, 1),
     }));
     pending = !commands.data;
   }
@@ -631,12 +667,18 @@ function CompletionList({
           {completion.at?.kind === 'file' ? (
             // The name first: on a narrow screen it is the folder that gets cut.
             <>
-              <span className="shrink-0">{item.label}</span>
-              <span className="truncate text-muted">{item.detail}</span>
+              <span className="shrink-0">
+                <Marked text={item.label} marks={item.labelMarks} />
+              </span>
+              <span className="truncate text-muted">
+                <Marked text={item.detail ?? ''} marks={item.detailMarks} />
+              </span>
             </>
           ) : (
             <>
-              <span className="shrink-0">{item.label}</span>
+              <span className="shrink-0">
+                <Marked text={item.label} marks={item.labelMarks} />
+              </span>
               {item.detail && (
                 <span className="truncate text-muted">{item.detail}</span>
               )}
