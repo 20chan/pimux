@@ -11,6 +11,7 @@ import {
   completeCommands,
   completeFiles,
   type DeliverAs,
+  fetchModels,
   renameSession,
   restoreQueue,
   sendPrompt,
@@ -21,8 +22,8 @@ import {
   applyCompletion,
   type Completion,
   completionAt,
+  slashAction,
   WEB_COMMANDS,
-  webCommand,
 } from '#/lib/completion';
 import { takeDraft } from '#/lib/drafts';
 import type { Access, SessionState } from '#/lib/dtos';
@@ -59,6 +60,8 @@ export function Composer({ base, state, access }: ComposerProps) {
   const [caret, setCaret] = useState(0);
   // Where the caret goes after a completion, set right after that render (before any next key reaches the box).
   const placeCaret = useRef<number | null>(null);
+  // The text of the prompt on its way, put back if it fails.
+  const sent = useRef('');
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs after the text a completion wrote
   useLayoutEffect(() => {
     if (placeCaret.current !== null && box.current) {
@@ -94,8 +97,22 @@ export function Composer({ base, state, access }: ComposerProps) {
       deliverAs: DeliverAs;
       force?: boolean;
     }): Promise<unknown> => {
-      // The pi built-ins its RPC can't run are done here instead, as the info tab does them.
-      const local = attachments.length === 0 ? webCommand(text) : undefined;
+      // Cleared at once, so what is typed next is a new prompt; onError puts it back.
+      sent.current = text;
+      setText('');
+      // pi's built-ins never reach the model as text: some are done here (as the info tab does them), the rest refused.
+      const action = attachments.length === 0 ? slashAction(text) : undefined;
+      if (action && 'refuse' in action) {
+        if (action.complete) {
+          // Opens the list of values to pick from.
+          const next = `/${action.complete} `;
+          placeCaret.current = next.length;
+          setText(next);
+          setCaret(next.length);
+        }
+        throw new Error(action.refuse);
+      }
+      const local = action;
       switch (local?.command) {
         case 'compact':
           return compactSession(base, local.instructions || undefined);
@@ -113,8 +130,10 @@ export function Composer({ base, state, access }: ComposerProps) {
         force,
       });
     },
+    // Failed: the prompt comes back, unless something new was typed meanwhile.
+    onError: () =>
+      setText((current) => (current === '' ? sent.current : current)),
     onSuccess: () => {
-      setText('');
       for (const a of attachments) {
         if (a.url) {
           URL.revokeObjectURL(a.url);
@@ -442,37 +461,51 @@ function useCompletion(
       at?.kind === 'file'
         ? completeFiles(base, query ?? '')
         : completeCommands(base, query ?? ''),
-    enabled: wanted,
+    enabled: wanted && at?.kind !== 'argument',
     staleTime: 10_000,
   });
+  // /model and /thinking values: the session's models and thinking levels (pi starts first if it is offline).
+  const options = useQuery({
+    queryKey: ['models', base],
+    queryFn: () => fetchModels(base),
+    enabled: at?.kind === 'argument' && key !== dismissed,
+    staleTime: 60_000,
+  });
   // Only answers to this very token: never the last query's (a file list read as commands, or stale picks).
-  const fresh = wanted && !found.isFetching ? found.data : undefined;
+  const fresh =
+    at?.kind === 'argument'
+      ? options.data
+      : wanted && !found.isFetching
+        ? found.data
+        : undefined;
   const items: CompletionItem[] = !at
     ? []
-    : at.kind === 'file'
-      ? ((fresh ?? []) as { path: string; dir: boolean }[]).map((f) => {
-          const trimmed = f.path.replace(/\/$/, '');
-          const cut = trimmed.lastIndexOf('/') + 1;
-          return {
-            key: f.path,
-            value: f.path,
-            dir: f.dir,
-            label: trimmed.slice(cut) + (f.dir ? '/' : ''),
-            detail: trimmed.slice(0, cut),
-          };
-        })
-      : [
-          ...WEB_COMMANDS.filter((c) => c.name.startsWith(at.query)),
-          ...((fresh as { commands?: CommandCompletion[] } | undefined)
-            ?.commands ?? []),
-        ].map((c) => ({
-          key: `${c.source}:${c.name}`,
-          value: c.name,
-          dir: false,
-          label: `/${c.name}`,
-          detail: c.description,
-          tag: c.source,
-        }));
+    : at.kind === 'argument'
+      ? argumentItems(at.command, at.query, options.data)
+      : at.kind === 'file'
+        ? ((fresh ?? []) as { path: string; dir: boolean }[]).map((f) => {
+            const trimmed = f.path.replace(/\/$/, '');
+            const cut = trimmed.lastIndexOf('/') + 1;
+            return {
+              key: f.path,
+              value: f.path,
+              dir: f.dir,
+              label: trimmed.slice(cut) + (f.dir ? '/' : ''),
+              detail: trimmed.slice(0, cut),
+            };
+          })
+        : [
+            ...WEB_COMMANDS.filter((c) => c.name.startsWith(at.query)),
+            ...((fresh as { commands?: CommandCompletion[] } | undefined)
+              ?.commands ?? []),
+          ].map((c) => ({
+            key: `${c.source}:${c.name}`,
+            value: c.name,
+            dir: false,
+            label: `/${c.name}`,
+            detail: c.description,
+            tag: c.source,
+          }));
   const open = Boolean(at) && key !== dismissed && items.length > 0;
   return {
     at: at as Completion | undefined,
@@ -488,6 +521,35 @@ function useCompletion(
       setIndex((i) => (i + by + items.length) % Math.max(1, items.length)),
     dismiss: () => setDismissed(key),
   };
+}
+
+/** /model's models or /thinking's levels matching what is typed (anywhere in the id; the current one marked). */
+function argumentItems(
+  command: 'model' | 'thinking',
+  query: string,
+  data: Awaited<ReturnType<typeof fetchModels>> | undefined,
+): CompletionItem[] {
+  const q = query.toLowerCase();
+  if (!data) {
+    return [];
+  }
+  return command === 'model'
+    ? data.models
+        .filter(
+          (m) =>
+            m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q),
+        )
+        .map((m) => ({
+          key: m.id,
+          value: m.id,
+          dir: false,
+          label: m.id,
+          detail: m.name !== m.id ? m.name : undefined,
+          tag: m.reasoning ? 'thinking' : undefined,
+        }))
+    : data.thinkingLevels
+        .filter((l) => l.toLowerCase().includes(q))
+        .map((l) => ({ key: l, value: l, dir: false, label: l }));
 }
 
 function CompletionList({
@@ -508,7 +570,15 @@ function CompletionList({
     <div
       ref={list}
       role="listbox"
-      aria-label={completion.at?.kind === 'file' ? 'files' : 'commands'}
+      aria-label={
+        completion.at?.kind === 'file'
+          ? 'files'
+          : completion.at?.kind === 'argument'
+            ? completion.at.command === 'model'
+              ? 'models'
+              : 'thinking levels'
+            : 'commands'
+      }
       className="absolute bottom-full left-0 right-0 mb-1 max-h-64 overflow-y-auto bg-bg border border-muted/60 z-20 text-sm"
     >
       {completion.items.map((item, i) => (

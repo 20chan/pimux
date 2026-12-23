@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   applyCompletion,
   completionAt,
+  slashAction,
   webCommand,
 } from '../src/lib/completion.ts';
 
@@ -71,4 +72,53 @@ test('web commands: the built-ins pi runs only in its terminal', () => {
   assert.equal(webCommand('/model'), undefined);
   assert.equal(webCommand('/review this'), undefined);
   assert.equal(webCommand('compact'), undefined);
+});
+
+test('arguments: /model and /thinking complete their first value', () => {
+  assert.deepEqual(completionAt('/model anth', 11), {
+    kind: 'argument',
+    command: 'model',
+    query: 'anth',
+    start: 7,
+    end: 11,
+  });
+  assert.deepEqual(completionAt('/thinking ', 10), {
+    kind: 'argument',
+    command: 'thinking',
+    query: '',
+    start: 10,
+    end: 10,
+  });
+  assert.equal(completionAt('/model a b', 10), undefined);
+  const arg = completionAt('/model an', 9) as NonNullable<
+    ReturnType<typeof completionAt>
+  >;
+  // A space after the value closes the list, so Enter then sends.
+  assert.deepEqual(applyCompletion('/model an', arg, 'anthropic/claude-x'), {
+    text: '/model anthropic/claude-x ',
+    caret: 26,
+  });
+  assert.equal(completionAt('/model anthropic/claude-x ', 26), undefined);
+});
+
+test('slash actions: web commands run here, pi built-ins never reach the model, the rest goes to pi', () => {
+  assert.deepEqual(slashAction('/model x/y'), {
+    command: 'model',
+    model: 'x/y',
+  });
+  assert.deepEqual(slashAction('/model'), {
+    refuse: '/model needs a value: pick one from the list',
+    complete: 'model',
+  });
+  assert.match(
+    (slashAction('/reload') as { refuse: string }).refuse,
+    /only in its terminal/,
+  );
+  assert.match(
+    (slashAction('/new now') as { refuse: string }).refuse,
+    /only in its terminal/,
+  );
+  assert.equal(slashAction('/review the parser'), undefined);
+  assert.equal(slashAction('/skill:pimux-widgets'), undefined);
+  assert.equal(slashAction('hello'), undefined);
 });

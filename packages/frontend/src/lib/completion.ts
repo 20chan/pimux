@@ -4,7 +4,19 @@
  */
 export type Completion =
   | { kind: 'file'; query: string; start: number; end: number }
-  | { kind: 'command'; query: string; start: number; end: number };
+  | { kind: 'command'; query: string; start: number; end: number }
+  /** The first argument of a command whose values pimux knows (`/model`, `/thinking`). */
+  | {
+      kind: 'argument';
+      command: ArgumentCommand;
+      query: string;
+      start: number;
+      end: number;
+    };
+
+/** Commands with a known set of first arguments. */
+export const ARGUMENT_COMMANDS = ['model', 'thinking'] as const;
+export type ArgumentCommand = (typeof ARGUMENT_COMMANDS)[number];
 
 /** The completion the caret is in, if any. */
 export function completionAt(
@@ -15,6 +27,16 @@ export function completionAt(
   const command = /^\/(\S*)$/.exec(before);
   if (command) {
     return { kind: 'command', query: command[1], start: 0, end: caret };
+  }
+  const argument = /^\/(model|thinking)\s+(\S*)$/.exec(before);
+  if (argument) {
+    return {
+      kind: 'argument',
+      command: argument[1] as ArgumentCommand,
+      query: argument[2],
+      start: caret - argument[2].length,
+      end: caret,
+    };
   }
   const file = /(^|\s)@(\S*)$/.exec(before);
   if (file) {
@@ -31,7 +53,7 @@ export function applyCompletion(
   value: string,
   dir = false,
 ) {
-  // A folder keeps its "@" so the search goes on inside it; a file or command is done (a space after it).
+  // A folder keeps its "@" so the search goes on inside it; a file, command or argument is done (a space after it).
   const inserted =
     at.kind === 'command' ? `/${value} ` : dir ? `@${value}` : `${value} `;
   const next = text.slice(0, at.start) + inserted + text.slice(at.end);
@@ -59,6 +81,68 @@ export type WebCommand =
   | { command: 'name'; name: string }
   | { command: 'model'; model: string }
   | { command: 'thinking'; level: string };
+
+/**
+ * pi's own commands (its docs' slash-commands list). RPC prompts can't run them, so pi would hand the text to the model
+ * as a prompt: the web app runs WEB_COMMANDS itself and refuses the rest.
+ */
+export const PI_BUILTINS = new Set([
+  'settings',
+  'model',
+  'thinking',
+  'scoped-models',
+  'login',
+  'logout',
+  'llama',
+  'new',
+  'resume',
+  'name',
+  'session',
+  'tree',
+  'fork',
+  'clone',
+  'compact',
+  'import',
+  'copy',
+  'export',
+  'share',
+  'bug',
+  'trust',
+  'mcp',
+  'reload',
+  'hotkeys',
+  'changelog',
+  'quit',
+]);
+
+/**
+ * What the composer does with a prompt that starts with `/`: one of WEB_COMMANDS with what it needs, a pi built-in it
+ * can't run (refused, with why), or nothing (it goes to pi: extension commands, prompt templates, skills, or text).
+ */
+export function slashAction(
+  text: string,
+): WebCommand | { refuse: string; complete?: ArgumentCommand } | undefined {
+  const local = webCommand(text);
+  if (local) {
+    return local;
+  }
+  const name = /^\/([\w:-]+)/.exec(text.trim())?.[1];
+  if (!name || !PI_BUILTINS.has(name)) {
+    return undefined;
+  }
+  if (name === 'model' || name === 'thinking') {
+    return {
+      refuse: `/${name} needs a value: pick one from the list`,
+      complete: name,
+    };
+  }
+  if (name === 'name') {
+    return { refuse: '/name needs the new name' };
+  }
+  return {
+    refuse: `/${name} is one of pi's own commands, which run only in its terminal (pimux would send it to the model as text)`,
+  };
+}
 
 /** A prompt that is one of WEB_COMMANDS, with what it needs; anything else goes to pi. */
 export function webCommand(text: string): WebCommand | undefined {
