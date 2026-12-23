@@ -80,6 +80,9 @@ to cover everything you want too, it may save you some time.
 
 ### Session
 
+The agent's code references with their paths (click one to copy it), **fast** in the header and
+the `/fast` notice at the end of the transcript.
+
 <table>
   <tr><th>Desktop</th><th>Mobile</th></tr>
   <tr>
@@ -91,9 +94,10 @@ to cover everything you want too, it may save you some time.
 ### Widgets
 
 A 3D preview the agent wrote for picking the new card's finish (three.js from a CDN), pinned in a
-widened pane beside its session: drag the sliders or pick a preset and everyone with it open sees
-the same card, the chips show who is here and "bob adjusting" what he is dragging, and **Use this
-finish** sends the settings to the agent. On the phone it is open on a page of its own.
+widened pane beside its session, drawn in pimux's theme like the rest of the app: drag the sliders
+or pick a preset and everyone with it open sees the same card, "here" lists who has it open and
+"bob adjusting" what he is dragging, and **Use this finish** sends the settings to the agent. On the
+phone it is open on a page of its own, in one pane.
 
 <table>
   <tr><th>Desktop</th><th>Mobile</th></tr>

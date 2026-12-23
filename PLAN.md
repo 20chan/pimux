@@ -394,6 +394,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-24 · docs · README previews retaken: the session shows code paths, "fast" and a `/fast` notice (the demo's `/fast` imitates `@pi-plugins/fast-mode`, which only applies to OpenAI models); the demo widgets (card finish, payouts rollout) follow the widget design guide (theme variables, no box, panes split by hairlines, one pane below 640px).
 - 2026-12-24 · docs · README: fzf completion with argument values, fast mode in the header, extensions' notices and code paths in the transcript, idle sessions (warm on open, stop limits table), machines → packages, settings → widgets. Previews not retaken.
 - 2026-12-23 · UI · Clicking a code path after a link's text copies it ("copied" for a moment); works over plain http too. Then: muted with a dotted underline, "copied" as a tooltip at the pointer instead of inline text.
 - 2026-12-23 · UI · Links to code paths show their target, `fn() (src/a.ts#L10)`, as pi's terminal does, instead of a dead link (D44). The path doesn't open the file in the files tab.
