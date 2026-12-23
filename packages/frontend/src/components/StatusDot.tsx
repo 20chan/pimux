@@ -9,10 +9,10 @@ const COLOR: Record<RowStatus, string> = {
   'on disk': 'border border-muted',
 };
 
-// In side lists only states that need attention keep their color, so they stay quiet.
+// In side lists the dots are a little quieter: offline fades further. Live states keep their color.
 const QUIET: Record<RowStatus, string> = {
   ...COLOR,
-  idle: 'bg-muted/70',
+
   offline: 'bg-muted/40',
 };
 

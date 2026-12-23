@@ -50,3 +50,29 @@ export const importSession = (hostId: string, sessionFile: string) =>
 
 export const setHostAgents = (id: string, allowed: boolean) =>
   api<void>(`/api/hosts/${id}/agents`, { method: 'PUT', body: { allowed } });
+
+export interface PiPackage {
+  source: string;
+  /** Off: it stays installed and loads nothing. */
+  enabled: boolean;
+  /** Narrowed to some of its resources in settings.json. */
+  filtered: boolean;
+  /** pimux itself. */
+  pimux: boolean;
+}
+
+/** The machine's pi packages (owner, through its host daemon). */
+export const fetchPackages = (hostId: string) =>
+  api<{ packages: PiPackage[] }>(`/api/hosts/${hostId}/packages`);
+
+export const changePackages = (
+  hostId: string,
+  body: {
+    op: 'install' | 'remove' | 'update' | 'enable' | 'disable';
+    source?: string;
+  },
+) =>
+  api<{ output?: string }>(`/api/hosts/${hostId}/packages`, {
+    method: 'POST',
+    body,
+  });

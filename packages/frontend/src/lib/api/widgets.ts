@@ -77,3 +77,14 @@ export const widgetGit = (
   op: string,
   args: Record<string, unknown>,
 ) => api<unknown>(`${base}/git`, { method: 'POST', body: { op, args } });
+
+/** Owner only: turn a widget off (left out of every session) or on again. */
+export const setWidgetEnabled = (
+  hostId: string,
+  id: string,
+  enabled: boolean,
+) =>
+  api<void>(`/api/hosts/${hostId}/widgets/${id}/enabled`, {
+    method: 'PUT',
+    body: { enabled },
+  });

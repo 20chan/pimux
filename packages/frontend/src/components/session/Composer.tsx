@@ -1,6 +1,7 @@
+import { cn } from '@pi-aggregator/design';
 import { MAYBE_OPEN } from '@pi-aggregator/protocol';
 import { useMutation } from '@tanstack/react-query';
-import { ImagePlus, X } from 'lucide-react';
+import { FileText, Paperclip, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
   abortSession,
@@ -16,7 +17,9 @@ import { QueueList } from './QueueList';
 
 interface Attachment {
   id: string;
-  url: string;
+  /** An image's preview; null for other files, shown by name. */
+  url: string | null;
+  name: string;
 }
 
 export interface ComposerProps {
@@ -37,6 +40,7 @@ export function Composer({ base, state, access }: ComposerProps) {
   const [text, setText] = useState(() => takeDraft(base));
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
 
   const busy = state?.live?.busy ?? false;
   const queue = state?.live?.queue ?? [];
@@ -74,7 +78,9 @@ export function Composer({ base, state, access }: ComposerProps) {
     onSuccess: () => {
       setText('');
       for (const a of attachments) {
-        URL.revokeObjectURL(a.url);
+        if (a.url) {
+          URL.revokeObjectURL(a.url);
+        }
       }
       setAttachments([]);
     },
@@ -85,7 +91,13 @@ export function Composer({ base, state, access }: ComposerProps) {
         const { id } = await uploadArtifact(base, file);
         setAttachments((list) => [
           ...list,
-          { id, url: URL.createObjectURL(file) },
+          {
+            id,
+            url: file.type.startsWith('image/')
+              ? URL.createObjectURL(file)
+              : null,
+            name: file.name || 'file',
+          },
         ]);
       }
     },
@@ -114,17 +126,58 @@ export function Composer({ base, state, access }: ComposerProps) {
     );
   }
 
+  // Pasted or dropped images and files attach as the button does: images go to the model, files to the machine.
+  const attach = (files: File[]) => {
+    if (files.length > 0) {
+      upload.mutate(files);
+    }
+  };
+
   return (
-    <div className="py-2 space-y-1">
+    // biome-ignore lint/a11y/noStaticElementInteractions: a drop zone for files; the button and the paste do the same
+    <div
+      className={cn(
+        'py-2 space-y-1',
+        dragging && 'outline outline-1 outline-dashed outline-muted',
+      )}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setDragging(false);
+        }
+      }}
+      onDrop={(e) => {
+        if (e.dataTransfer.files.length > 0) {
+          e.preventDefault();
+          attach([...e.dataTransfer.files]);
+        }
+        setDragging(false);
+      }}
+    >
       {attachments.length > 0 && (
         <div className="flex flex-row flex-wrap gap-1">
           {attachments.map((a) => (
             <div key={a.id} className="relative">
-              <img
-                src={a.url}
-                alt="attachment"
-                className="h-16 w-16 object-cover border border-muted"
-              />
+              {a.url ? (
+                <img
+                  src={a.url}
+                  alt={a.name}
+                  className="h-16 w-16 object-cover border border-muted"
+                />
+              ) : (
+                <div
+                  className="h-16 max-w-48 px-2 flex flex-row items-center gap-1.5 border border-muted text-xs"
+                  title={a.name}
+                >
+                  <FileText size={16} className="shrink-0 text-muted" />
+                  <span className="truncate">{a.name}</span>
+                </div>
+              )}
               <button
                 type="button"
                 aria-label="remove attachment"
@@ -149,6 +202,13 @@ export function Composer({ base, state, access }: ComposerProps) {
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
+        onPaste={(e) => {
+          const files = [...e.clipboardData.files];
+          if (files.length > 0) {
+            e.preventDefault();
+            attach(files);
+          }
+        }}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || e.nativeEvent.isComposing) {
             return;
@@ -176,23 +236,22 @@ export function Composer({ base, state, access }: ComposerProps) {
         <input
           ref={fileInput}
           type="file"
-          accept="image/*"
           multiple
           hidden
           onChange={(e) => {
-            upload.mutate([...(e.target.files ?? [])]);
+            attach([...(e.target.files ?? [])]);
             e.target.value = '';
           }}
         />
         <button
           type="button"
-          aria-label="attach image"
-          title="attach image"
+          aria-label="attach images or files"
+          title="attach images or files (or paste, or drop them here)"
           className={buttonClass}
           disabled={upload.isPending}
           onClick={() => fileInput.current?.click()}
         >
-          <ImagePlus size={18} className="inline" />
+          <Paperclip size={18} className="inline" />
         </button>
         <span className="flex-1" />
         {busy && (

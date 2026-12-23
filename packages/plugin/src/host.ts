@@ -22,6 +22,12 @@ import {
 import { agentDir, loadConfig } from './config.ts';
 import { Connection } from './connection.ts';
 import { git } from './git.ts';
+import {
+  checkSource,
+  listPackages,
+  runPi,
+  setPackageEnabled,
+} from './packages.ts';
 import { RpcProcess, type RpcRecord } from './rpc.ts';
 import {
   findPi,
@@ -227,6 +233,8 @@ class HostDaemon {
           throw new Error('cwd is an absolute folder');
         }
         return await git(message.cwd, message.op, message.args);
+      case 'packages':
+        return await this.packages(message.op, message.source);
       case 'readSession':
         return await readSession(this.sessionFile(message.file), message.start);
       case 'spawn':
@@ -294,6 +302,30 @@ class HostDaemon {
       }
     }
     throw new Error('session is not managed by this daemon');
+  }
+
+  /** The machine's pi packages, for its owner on the machines page. Running pi pick changes up on /reload. */
+  private async packages(op: string, source?: string) {
+    switch (op) {
+      case 'list':
+        return { packages: await listPackages(agentDir()) };
+      case 'install':
+        return await runPi(this.piBin, ['install', checkSource(source)]);
+      case 'remove':
+        return await runPi(this.piBin, ['remove', checkSource(source)]);
+      case 'update':
+        return await runPi(this.piBin, ['update', '--extensions']);
+      case 'enable':
+      case 'disable':
+        await setPackageEnabled(
+          agentDir(),
+          checkSource(source),
+          op === 'enable',
+        );
+        return { output: `${source} ${op}d` };
+      default:
+        throw new Error(`unknown packages op ${op}`);
+    }
   }
 
   private async spawn(

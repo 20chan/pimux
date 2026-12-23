@@ -137,6 +137,32 @@ public class HostController: Controller {
     return NoContent();
   }
 
+  // The machine's pi packages (owner): what its settings.json loads, through its host daemon.
+  [HttpGet("{id}/packages")]
+  public async Task<IActionResult> Packages(string id) {
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
+    var result = await RequireDaemon(host.id).Request(new JsonObject { ["type"] = "packages", ["op"] = "list" });
+    return Content(result.GetRawText(), "application/json");
+  }
+
+  public record PackageRequest([Required] string op, string? source);
+
+  // install / remove / update run pi on the machine (an install runs the package's own install steps): owner only.
+  [HttpPost("{id}/packages")]
+  public async Task<IActionResult> ChangePackages(string id, [FromBody] PackageRequest req) {
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
+    if (req.op is not ("install" or "remove" or "update" or "enable" or "disable")) {
+      return BadRequest(new { error = "op is install, remove, update, enable or disable" });
+    }
+    await Audit.Add(HttpContext.User.UserId(), host.id, null, $"packages.{req.op}{(req.source == null ? "" : $" {req.source}")}");
+    var message = new JsonObject { ["type"] = "packages", ["op"] = req.op };
+    if (req.source != null) {
+      message["source"] = req.source;
+    }
+    var result = await RequireDaemon(host.id).Request(message, TimeSpan.FromMinutes(5));
+    return Content(result.GetRawText(), "application/json");
+  }
+
   [HttpGet("{id}/shares")]
   public async Task<IActionResult> Shares(string id) {
     var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);

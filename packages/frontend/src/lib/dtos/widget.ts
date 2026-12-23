@@ -12,6 +12,8 @@ export interface WidgetSummary {
   pinned: boolean;
   /** A project widget's folder on its machine. */
   folder: string | null;
+  /** Off: left out of every session's widgets (settings). */
+  enabled: boolean;
 }
 
 /** One open frame of a widget: a person with it on screen (two tabs are two). */

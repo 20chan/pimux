@@ -184,6 +184,24 @@ export type ServerMessage =
   | { type: 'listModels'; reqId: string; sessionId: string }
   | { type: 'readFile'; reqId: string; sessionId: string; path: string }
   /**
+   * The machine's pi packages (host daemon, owner): `list` what `settings.json` loads, `install` / `remove` a
+   * `source`, `update` them all, `enable` / `disable` one (disabled: it stays installed and loads nothing).
+   */
+  | {
+      type: 'packages';
+      reqId: string;
+      op: 'list' | 'install' | 'remove' | 'update' | 'enable' | 'disable';
+      source?: string;
+    }
+  /** A file attached to a web prompt, written on the machine for the agent to read (base64 `data`). Result: `{ path }`. */
+  | {
+      type: 'writeAttachment';
+      reqId: string;
+      sessionId: string;
+      name: string;
+      data: string;
+    }
+  /**
    * Read-only git in the session's folder, for widgets (`pi.git`): `log` (history, paged), `show` (one commit with its
    * patch), `status` (the working tree and its uncommitted diff). To a session's pi with `sessionId` (its own folder),
    * or to the host daemon with `cwd` when that pi isn't running.

@@ -6,7 +6,7 @@ namespace Aggregator;
 // upload with the same content as the newest is no version. `scope` is "global" (`~/.pi/agent/widgets`) or the
 // project folder whose `.pi/widgets` holds it.
 public record struct Widget(string id, string hostId, string scope, string name, string? title, string? description,
-    int latest, DateTime createdAt, DateTime updatedAt, DateTime? removedAt) {
+    int latest, DateTime createdAt, DateTime updatedAt, DateTime? removedAt, bool disabled) {
   public const string GLOBAL = "global";
   // The plugin's own widgets (its `widgets` folder): listed in every session of the host, like global ones.
   public const string BUILTIN = "builtin";
@@ -16,13 +16,13 @@ public record struct Widget(string id, string hostId, string scope, string name,
 
   public const int MAX_ERRORS = 20;
 
-  const string COLUMNS = "id, hostId, enc, latest, createdAt, updatedAt, removedAt";
+  const string COLUMNS = "id, hostId, enc, latest, createdAt, updatedAt, removedAt, disabled";
 
   static Widget Read(string userId, Microsoft.Data.Sqlite.SqliteDataReader reader) {
     var id = reader.GetString(0);
     var meta = Crypto.OpenJson<Meta>(userId, $"widget:{id}", (byte[])reader[2]);
     return new(id, reader.GetString(1), meta.scope, meta.name, meta.title, meta.description, reader.GetInt32(3),
-      reader.ReadTime(4), reader.ReadTime(5), reader.ReadTimeOrNull(6));
+      reader.ReadTime(4), reader.ReadTime(5), reader.ReadTimeOrNull(6), reader.GetInt64(7) != 0);
   }
 
   static string Key(string userId, string scope, string name) =>
@@ -257,6 +257,15 @@ public record struct Widget(string id, string hostId, string scope, string name,
       result.Add(new(secret.text, secret.by, reader.ReadTime(1)));
     }
     return result.ToArray();
+  }
+
+  public static async Task SetDisabled(string userId, string id, bool disabled) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE widget SET disabled = $disabled WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$disabled", disabled ? 1 : 0);
+    await command.ExecuteNonQueryAsync();
   }
 
   public static async Task<HashSet<string>> Pinned(string userId, string sessionId) {

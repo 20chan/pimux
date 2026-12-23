@@ -136,19 +136,38 @@ public class SessionController: Controller {
     }
     await Audit.Add(HttpContext.User.UserId(), host.id, session.id, $"prompt.{req.deliverAs}");
 
-    var content = new JsonArray();
-    if (req.text.Length > 0) {
-      content.Add(new JsonObject { ["type"] = "text", ["text"] = req.text });
-    }
+    // Images go to the model as images; other files are written on the machine and named in the prompt.
+    var images = new List<JsonNode>();
+    var files = new List<string>();
     foreach (var artifactId in artifactIds) {
       var artifact = await Artifact.Read(host.userId, artifactId);
-      if (artifact != null && artifact.Value.sessionId == session.id) {
-        content.Add(new JsonObject {
-          ["type"] = "image",
-          ["mimeType"] = artifact.Value.mime,
-          ["data"] = Convert.ToBase64String(artifact.Value.data),
-        });
+      if (artifact is not { } a || a.sessionId != session.id) {
+        continue;
       }
+      if (a.mime.StartsWith("image/")) {
+        images.Add(new JsonObject { ["type"] = "image", ["mimeType"] = a.mime, ["data"] = Convert.ToBase64String(a.data) });
+        continue;
+      }
+      try {
+        var written = await live.connection.Request(new JsonObject {
+          ["type"] = "writeAttachment",
+          ["sessionId"] = session.id,
+          ["name"] = a.name ?? "file",
+          ["data"] = Convert.ToBase64String(a.data),
+        }, TimeSpan.FromSeconds(60));
+        files.Add($"- {written.GetProperty("path").GetString()} ({a.name ?? "file"}, {a.data.Length} bytes)");
+      } catch (HttpError e) when (e.Message.StartsWith("unsupported command")) {
+        throw new HttpError(409, "this session's pi runs an older pimux plugin that can't take files: /reload it there, or attach images only");
+      }
+    }
+    var text = files.Count == 0 ? req.text
+      : (req.text.Length > 0 ? req.text + "\n\n" : "") + "Attached files (on this machine):\n" + string.Join("\n", files);
+    var content = new JsonArray();
+    if (text.Length > 0) {
+      content.Add(new JsonObject { ["type"] = "text", ["text"] = text });
+    }
+    foreach (var image in images) {
+      content.Add(image);
     }
     var result = await live.connection.Request(new JsonObject {
       ["type"] = "prompt",
@@ -276,7 +295,7 @@ public class SessionController: Controller {
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/compact")]
   public async Task<IActionResult> Compact(string hostId, string sessionId) {
     var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
-    var live = HostHub.RequireDrivable(host.userId, session.id);
+    var live = await Drivable(host, session);
     await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "compact");
     await live.connection.Request(new JsonObject { ["type"] = "compact", ["sessionId"] = session.id });
     return NoContent();
@@ -285,7 +304,7 @@ public class SessionController: Controller {
   [HttpGet("hosts/{hostId}/sessions/{sessionId}/models")]
   public async Task<IActionResult> Models(string hostId, string sessionId) {
     var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
-    var live = HostHub.RequireDrivable(host.userId, session.id);
+    var live = await Drivable(host, session);
     var result = await live.connection.Request(new JsonObject { ["type"] = "listModels", ["sessionId"] = session.id });
     return Content(result.GetRawText(), "application/json");
   }
@@ -295,7 +314,7 @@ public class SessionController: Controller {
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/model")]
   public async Task<IActionResult> SetModel(string hostId, string sessionId, [FromBody] ModelRequest req) {
     var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
-    var live = HostHub.RequireDrivable(host.userId, session.id);
+    var live = await Drivable(host, session);
     await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "model");
     if (req.model != null) {
       await live.connection.Request(new JsonObject { ["type"] = "setModel", ["sessionId"] = session.id, ["model"] = req.model });
@@ -441,13 +460,19 @@ public class SessionController: Controller {
     if (file.Length > MAX_UPLOAD_BYTES) {
       return BadRequest(new { error = "file too large" });
     }
-    if (!file.ContentType.StartsWith("image/")) {
-      return BadRequest(new { error = "only images can be attached to prompts" });
-    }
     using var buffer = new MemoryStream();
     await file.CopyToAsync(buffer);
-    var id = await Artifact.Save(host.userId, session.id, buffer.ToArray(), file.ContentType, file.FileName);
-    return Ok(new { id, mime = file.ContentType, size = file.Length });
+    // Images reach the model as images; other files are written on the machine when the prompt is sent.
+    var mime = string.IsNullOrEmpty(file.ContentType) ? "application/octet-stream" : file.ContentType;
+    var id = await Artifact.Save(host.userId, session.id, buffer.ToArray(), mime, file.FileName);
+    return Ok(new { id, mime, size = file.Length });
+  }
+
+  // The session's live pi, started again through the host daemon when it is offline (as a prompt would): changing the
+  // model or thinking level, or compacting, works on a session nobody has open.
+  async Task<LiveSession> Drivable(Host host, Session session) {
+    var live = await Revive.Live(host, session, HttpContext.User.UserId(), false);
+    return live.readOnly ? throw new HttpError(409, "subagent sessions are read-only") : live;
   }
 
   async Task<(Host host, Session session)> Resolve(string hostId, string sessionId, string level = Access.READ) {

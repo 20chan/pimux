@@ -18,7 +18,7 @@ public class WidgetController: Controller {
     var (host, session) = await ResolveSession(hostId, sessionId, Access.READ);
     var pinned = await Widget.Pinned(host.userId, session.id);
     return Ok((await Widget.List(host.userId, host.id))
-      .Where(w => w.scope is Widget.GLOBAL or Widget.BUILTIN || w.scope == session.cwd)
+      .Where(w => !w.disabled && (w.scope is Widget.GLOBAL or Widget.BUILTIN || w.scope == session.cwd))
       .Select(w => Summary(w, pinned.Contains(w.id))));
   }
 
@@ -62,6 +62,18 @@ public class WidgetController: Controller {
     var (_, revision) = await Widget.Change(host.userId, widget.id, req.ops);
     HostSocket.PublishHost(host.id, "widget", null, widget.id);
     return Ok(new { revision });
+  }
+
+  public record EnabledRequest(bool enabled);
+
+  // Owner only (settings): a widget turned off is left out of every session's widgets on the machine.
+  [HttpPut("api/hosts/{hostId}/widgets/{id}/enabled")]
+  public async Task<IActionResult> SetEnabled(string hostId, string id, [FromBody] EnabledRequest req) {
+    var (host, widget) = await Resolve(hostId, id, Access.OWNER);
+    await Widget.SetDisabled(host.userId, widget.id, !req.enabled);
+    await Audit.Add(HttpContext.User.UserId(), host.id, null, req.enabled ? "widget.on" : "widget.off");
+    HostSocket.PublishHost(host.id, "widget", null, widget.id);
+    return NoContent();
   }
 
   public record GitRequest([Required] string op, JsonElement? args);
@@ -194,6 +206,7 @@ public class WidgetController: Controller {
     // A project widget's folder: on the machines page, where widgets of several projects show together.
     ["folder"] = w.scope is Widget.GLOBAL or Widget.BUILTIN ? null : w.scope,
     ["removed"] = w.removedAt != null,
+    ["enabled"] = !w.disabled,
   };
 
   async Task<(Host host, Widget widget)> Resolve(string hostId, string id, string level) {

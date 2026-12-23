@@ -636,6 +636,41 @@ try {
   );
 
   await step(
+    'file prompt: a non-image attachment is written on the machine and named in the prompt',
+    async () => {
+      const notes = Buffer.from('line one\nline two\n');
+      const { id } = await web.upload(
+        `${base()}/artifacts`,
+        notes,
+        'text/plain',
+        'notes.txt',
+      );
+      await web.req('POST', `${base()}/prompt`, {
+        text: 'read this',
+        artifactIds: [id],
+        deliverAs: 'followUp',
+      });
+      const row = await waitFor('file prompt entry', async () =>
+        (await entriesOf()).find(
+          (r) =>
+            r.entry.message?.role === 'user' &&
+            text(r.entry.message.content ?? '').includes('Attached files'),
+        ),
+      );
+      const prompt = text(row.entry.message?.content ?? '');
+      assert.match(
+        prompt,
+        /^read this\n\nAttached files \(on this machine\):\n- /,
+      );
+      const path = /- (\S+) \(notes\.txt, 18 bytes\)/.exec(prompt)?.[1];
+      assert.ok(path, prompt);
+      const { readFileSync } = await import('node:fs');
+      assert.deepEqual(readFileSync(path), notes);
+      await waitIdle();
+    },
+  );
+
+  await step(
     'images from the agent (read tool on a real PNG) are stored as artifacts and served',
     async () => {
       const icon = join(REPO, 'packages/frontend/public/icon-512.png');
@@ -1264,6 +1299,20 @@ try {
       assert.equal(after.length, before.length + 1, 'exactly one pi started');
       await web.req('POST', `${managedBase()}/stop`);
       await waitFor('stopped again', async () => !(await get()).connected);
+    },
+  );
+  await step(
+    "an offline session's model list starts pi on it, so model and thinking can change",
+    async () => {
+      assert.ok(!(await get()).connected);
+      const models = await web.req<{ models: { id: string }[] }>(
+        'GET',
+        `${managedBase()}/models`,
+      );
+      assert.ok(models.models.length > 0, JSON.stringify(models));
+      assert.ok((await get()).connected, 'pi started on it');
+      await web.req('POST', `${managedBase()}/stop`);
+      await waitFor('offline again', async () => !(await get()).connected);
     },
   );
   await step(
@@ -2030,6 +2079,91 @@ try {
       }>('POST', `${firstBase()}/git`, { op: 'status', args: {} });
       assert.ok(status.files.some((f) => f.path === 'notes.md'));
       assert.match(status.patch, /\+world/);
+
+      // Turned off in settings: left out of the session's widgets, still on the machine's list.
+      const inSession = async () =>
+        (await web.req<W[]>('GET', `${firstBase()}/widgets`)).some(
+          (w) => w.id === builtin.id,
+        );
+      await assert.rejects(
+        bob.req('PUT', `/api/hosts/${hostId()}/widgets/${builtin.id}/enabled`, {
+          enabled: false,
+        }),
+        /403|404/,
+      );
+      await web.req(
+        'PUT',
+        `/api/hosts/${hostId()}/widgets/${builtin.id}/enabled`,
+        {
+          enabled: false,
+        },
+      );
+      assert.equal(await inSession(), false);
+      const all = await web.req<(W & { enabled: boolean })[]>(
+        'GET',
+        `/api/hosts/${hostId()}/widgets`,
+      );
+      assert.equal(all.find((w) => w.id === builtin.id)?.enabled, false);
+      await web.req(
+        'PUT',
+        `/api/hosts/${hostId()}/widgets/${builtin.id}/enabled`,
+        {
+          enabled: true,
+        },
+      );
+      assert.equal(await inSession(), true);
+
+      // The machine's pi packages through its daemon (owner only); the settings file is put back after.
+      const { readFile } = await import('node:fs/promises');
+      const settingsFile = join(dirs?.agentDir as string, 'settings.json');
+      const original = await readFile(settingsFile, 'utf8').catch(() => null);
+      try {
+        const settings = original ? JSON.parse(original) : {};
+        await writeFile(
+          settingsFile,
+          JSON.stringify({ ...settings, packages: ['npm:pi-e2e-example'] }),
+        );
+        type Pkg = { source: string; enabled: boolean };
+        const packages = async () =>
+          (
+            await web.req<{ packages: Pkg[] }>(
+              'GET',
+              `/api/hosts/${hostId()}/packages`,
+            )
+          ).packages;
+        assert.deepEqual(
+          (await packages()).map((p) => [p.source, p.enabled]),
+          [['npm:pi-e2e-example', true]],
+        );
+        await web.req('POST', `/api/hosts/${hostId()}/packages`, {
+          op: 'disable',
+          source: 'npm:pi-e2e-example',
+        });
+        assert.equal((await packages())[0].enabled, false);
+        await web.req('POST', `/api/hosts/${hostId()}/packages`, {
+          op: 'enable',
+          source: 'npm:pi-e2e-example',
+        });
+        assert.equal((await packages())[0].enabled, true);
+        await assert.rejects(
+          web.req('POST', `/api/hosts/${hostId()}/packages`, {
+            op: 'install',
+            source: '--force',
+          }),
+          /source is one package/,
+        );
+        await assert.rejects(
+          bob.req('GET', `/api/hosts/${hostId()}/packages`),
+          /403|404/,
+        );
+      } finally {
+        if (original === null) {
+          const { rm } = await import('node:fs/promises');
+          await rm(settingsFile, { force: true });
+        } else {
+          await writeFile(settingsFile, original);
+        }
+      }
     },
   );
 

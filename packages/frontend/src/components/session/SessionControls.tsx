@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
+import { useState } from 'react';
 import {
   compactSession,
   deleteSession,
@@ -26,13 +27,18 @@ export function SessionControls({
   const drivable = Boolean(
     state?.connected && !state.readOnly && access !== 'read',
   );
+  // Offline too: the server starts pi on the session first (as a prompt does). Then the model list is asked for only
+  // once someone opens a select, so looking at a closed session doesn't start it.
+  const controllable = Boolean(state && !state.readOnly && access !== 'read');
+  const [wantModels, setWantModels] = useState(false);
 
   const models = useQuery({
     queryKey: ['models', base],
     queryFn: () => fetchModels(base),
-    enabled: drivable,
+    enabled: drivable || (controllable && wantModels),
     staleTime: 60_000,
   });
+  const loading = models.isFetching && !models.data;
   const change = useMutation({
     mutationFn: (body: { model?: string; thinking?: string }) =>
       setModel(base, body),
@@ -63,7 +69,7 @@ export function SessionControls({
     hide.error;
 
   const showActions =
-    drivable ||
+    controllable ||
     (owner && state?.connected && state.daemon) ||
     (owner && !state?.connected);
 
@@ -71,15 +77,25 @@ export function SessionControls({
     <>
       <dt>model</dt>
       <dd>
-        {drivable ? (
+        {controllable ? (
           <select
             aria-label="model"
             className={`${inputClass} w-full max-w-80`}
             value={state?.model ?? ''}
-            disabled={!models.data || change.isPending}
+            disabled={change.isPending}
+            onFocus={() => setWantModels(true)}
+            onPointerDown={() => setWantModels(true)}
             onChange={(e) => change.mutate({ model: e.target.value })}
           >
-            {!models.data && <option>{state?.model ?? '…'}</option>}
+            {!models.data && (
+              <option value={state?.model ?? ''}>
+                {loading
+                  ? drivable
+                    ? '…'
+                    : 'starting pi…'
+                  : (state?.model ?? '…')}
+              </option>
+            )}
             {models.data?.models.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.id}
@@ -92,12 +108,14 @@ export function SessionControls({
       </dd>
       <dt>thinking</dt>
       <dd>
-        {drivable ? (
+        {controllable ? (
           <select
             aria-label="thinking"
             className={`${inputClass} w-full max-w-80`}
             value={state?.thinking ?? 'off'}
-            disabled={!models.data || change.isPending}
+            disabled={change.isPending}
+            onFocus={() => setWantModels(true)}
+            onPointerDown={() => setWantModels(true)}
             onChange={(e) => change.mutate({ thinking: e.target.value })}
           >
             {(models.data?.thinkingLevels ?? [state?.thinking ?? 'off']).map(
@@ -116,14 +134,19 @@ export function SessionControls({
         <>
           <dt>actions</dt>
           <dd className="flex flex-row flex-wrap gap-1">
-            {drivable && (
+            {controllable && (
               <button
                 type="button"
                 className={buttonClass}
+                title={
+                  drivable
+                    ? undefined
+                    : 'starts pi on the session first, then compacts it'
+                }
                 disabled={compact.isPending || state?.live?.busy}
                 onClick={() => compact.mutate()}
               >
-                compact
+                {compact.isPending && !drivable ? 'starting pi…' : 'compact'}
               </button>
             )}
             {owner && state?.daemon && state.connected && (

@@ -7,6 +7,7 @@ import type {
 import { VERSION } from '@earendil-works/pi-coding-agent';
 import type { ServerMessage } from '@pi-aggregator/protocol';
 import { registerAgentTools } from './agent-tools.ts';
+import { writeAttachment } from './attachments.ts';
 import { ChildTailer } from './children.ts';
 import {
   agentDir,
@@ -164,7 +165,13 @@ class Runtime {
       const data =
         message.type === 'git'
           ? await git(this.ctx.cwd, message.op, message.args)
-          : await this.mirror.handle(message);
+          : message.type === 'writeAttachment'
+            ? await writeAttachment(
+                message.sessionId,
+                message.name,
+                message.data,
+              )
+            : await this.mirror.handle(message);
       this.connection.send({
         type: 'result',
         reqId: message.reqId,

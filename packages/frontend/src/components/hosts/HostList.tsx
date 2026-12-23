@@ -7,6 +7,7 @@ import type { HostSummary } from '#/lib/dtos';
 import { formatAgo } from '#/lib/utils';
 import { buttonClass, dangerButtonClass, inputClass } from '../ui';
 import { HostWidgets } from '../widgets';
+import { HostPackages } from './HostPackages';
 import { HostSharing } from './HostSharing';
 
 function HostRow({ host }: { host: HostSummary }) {
@@ -14,6 +15,7 @@ function HostRow({ host }: { host: HostSummary }) {
   const [name, setName] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const [widgets, setWidgets] = useState(false);
+  const [packages, setPackages] = useState(false);
   const owner = host.access === 'owner';
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ['hosts'] });
@@ -84,6 +86,17 @@ function HostRow({ host }: { host: HostSummary }) {
           >
             widgets
           </button>
+          {owner && host.daemon && (
+            <button
+              type="button"
+              className={buttonClass}
+              aria-expanded={packages}
+              title="the pi packages (extensions, skills) this machine loads"
+              onClick={() => setPackages(!packages)}
+            >
+              packages
+            </button>
+          )}
           {owner && (
             <>
               <button
@@ -153,6 +166,11 @@ function HostRow({ host }: { host: HostSummary }) {
       {widgets && (
         <div className="w-full">
           <HostWidgets hostId={host.id} canDrive={host.access !== 'read'} />
+        </div>
+      )}
+      {packages && (
+        <div className="w-full">
+          <HostPackages hostId={host.id} />
         </div>
       )}
       {sharing && (

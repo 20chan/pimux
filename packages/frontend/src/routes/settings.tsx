@@ -6,6 +6,7 @@ import { meQueryOptions } from '#/components/queries';
 import { NotificationsBox } from '#/components/settings/NotificationsBox';
 import { PasswordBox } from '#/components/settings/PasswordBox';
 import { StorageBox } from '#/components/settings/StorageBox';
+import { WidgetsBox } from '#/components/settings/WidgetsBox';
 import { buttonClass } from '#/components/ui';
 import { logout } from '#/lib/api';
 
@@ -40,6 +41,7 @@ function RouteComponent() {
       </Box>
       {me.password && <PasswordBox />}
       <NotificationsBox />
+      <WidgetsBox />
       <StorageBox />
     </Page>
   );
