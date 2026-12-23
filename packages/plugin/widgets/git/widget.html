@@ -4,56 +4,58 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Git</title>
 <style>
-  :root {
-    --fg: #24221e; --muted: #7c776d; --line: #e5e0d6; --bg: #fbfaf7; --pane: #fff; --hover: #f3f0e9; --sel: #ebe6da;
-    --add: #e3f3e6; --add-fg: #1f6b35; --del: #fbe7e5; --del-fg: #a3322b; --hunk: #eef1f7; --hunk-fg: #52607a;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  }
+  /* pimux's look: the --pi-* variables carry the user's theme (colors, fonts, dark mode). */
+  :root { --add: color-mix(in srgb, var(--pi-green) 13%, transparent); --del: color-mix(in srgb, var(--pi-red) 13%, transparent); --hunk: color-mix(in srgb, var(--pi-blue) 9%, transparent); --x: 12px }
   * { box-sizing: border-box }
-  body { margin: 0; font: 13px/1.45 system-ui, sans-serif; color: var(--fg); background: var(--bg) }
-  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
+  /* Full bleed: panes and lines run to the frame's edges. */
+  body { padding: 0 }
+  button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: inherit }
+  button:hover:not(:disabled) { background: none; color: inherit }
   .app { display: grid; grid-template-columns: minmax(220px, 34%) minmax(0, 1fr); height: 100vh }
-  .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--line); background: var(--pane) }
-  .bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); min-height: 38px }
-  .branch { font-family: var(--mono); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  .bar .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-  .icon { margin-left: auto; color: var(--muted); padding: 2px 6px; border-radius: 4px }
-  .icon:hover { background: var(--hover); color: var(--fg) }
+  .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--pi-line) }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 0 var(--x); height: 32px; border-bottom: 1px solid var(--pi-line); flex-shrink: 0 }
+  .branch { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .bar .sub { color: var(--pi-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .icon { margin-left: auto; color: var(--pi-muted); width: 22px; height: 22px; text-align: center }
+  .icon:hover { color: var(--pi-fg); background: var(--pi-hover) }
   .list { overflow: auto; flex: 1 }
-  .item { display: block; width: 100%; text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line) }
-  .item:hover { background: var(--hover) }
-  .item.on { background: var(--sel) }
+  .item { display: block; width: 100%; padding: 6px var(--x); border-bottom: 1px solid var(--pi-line) }
+  .item:hover { background: var(--pi-hover) }
+  .item.on { background: var(--pi-selected); box-shadow: inset 2px 0 0 var(--pi-muted) }
   .item .subject { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-  .item .meta { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 11.5px; margin-top: 1px }
-  .hash { font-family: var(--mono); color: var(--hunk-fg) }
-  .plus { color: var(--add-fg) } .minus { color: var(--del-fg) }
-  .who { font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: #e7ecf7; color: #3c4f7c }
-  .more { padding: 8px 10px; color: var(--muted) } .more button { text-decoration: underline }
+  .item .meta { display: flex; gap: 6px; align-items: center; color: var(--pi-muted); font-size: 12px }
+  .hash { color: var(--pi-muted) }
+  .plus { color: var(--pi-green) } .minus { color: var(--pi-red) }
+  .who { font-size: 11px; padding: 0 5px; border: 1px solid var(--pi-line); color: var(--pi-fg) }
+  .more { padding: 8px var(--x); color: var(--pi-muted) } .more button { text-decoration: underline; color: inherit }
   .main { display: flex; flex-direction: column; min-width: 0; min-height: 0 }
-  .head { padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--pane) }
-  .head h2 { font-size: 14px; margin: 0 0 2px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere }
-  .head .body { white-space: pre-wrap; color: var(--muted); margin: 4px 0 0; font-size: 12.5px }
-  .head .meta { color: var(--muted); font-size: 12px }
-  .back { display: none; color: var(--muted); margin-bottom: 4px }
-  .diff { overflow: auto; flex: 1; padding: 10px 14px 24px }
-  .file { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; background: var(--pane); overflow: hidden }
-  .file > summary { list-style: none; display: flex; gap: 8px; align-items: center; padding: 6px 10px; cursor: pointer; background: #f7f5f0; font-family: var(--mono); font-size: 12px }
+  .head { padding: 8px var(--x); border-bottom: 1px solid var(--pi-line) }
+  .head h2 { font-size: inherit; margin: 0; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere }
+  .head .body { white-space: pre-wrap; color: var(--pi-muted); margin: 4px 0 0 }
+  .head .meta { color: var(--pi-muted); font-size: 12px }
+  .back { display: none; color: var(--pi-muted); margin-bottom: 4px }
+  .back:hover { color: var(--pi-fg) }
+  .diff { overflow: auto; flex: 1 }
+  .file { border-bottom: 1px solid var(--pi-line) }
+  .file > summary { list-style: none; display: flex; gap: 8px; align-items: center; padding: 0 var(--x); height: 28px; cursor: pointer; background: var(--pi-hover); position: sticky; top: 0 }
   .file > summary::-webkit-details-marker { display: none }
+  .file > summary::before { content: "▸"; color: var(--pi-muted); width: 10px }
+  .file[open] > summary::before { content: "▾" }
   .file > summary .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; direction: rtl; text-align: left }
-  .file > summary .tag { font-family: system-ui, sans-serif; font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: var(--hunk); color: var(--hunk-fg) }
-  table { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 12px; line-height: 1.5 }
+  .file > summary .tag { font-size: 11px; padding: 0 5px; border: 1px solid var(--pi-line); color: var(--pi-muted) }
+  table { border-collapse: collapse; width: 100%; font: 12px/1.5 var(--pi-mono) }
   td { padding: 0 8px; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere }
-  td.n { width: 1%; min-width: 3.2em; color: #b0aa9f; text-align: right; user-select: none; white-space: nowrap; padding: 0 6px }
-  tr.add td { background: var(--add) } tr.add td.code { color: var(--add-fg) }
-  tr.del td { background: var(--del) } tr.del td.code { color: var(--del-fg) }
-  tr.hunk td { background: var(--hunk); color: var(--hunk-fg); padding: 2px 8px }
-  .note { color: var(--muted); padding: 10px 12px; font-size: 12.5px }
-  .empty { color: var(--muted); padding: 28px; text-align: center }
-  .error { color: var(--del-fg); padding: 12px 14px }
+  td.n { width: 1%; min-width: 3.2em; color: var(--pi-muted); opacity: 0.7; text-align: right; user-select: none; white-space: nowrap; padding: 0 6px }
+  tr.add td { background: var(--add) }
+  tr.del td { background: var(--del) }
+  tr.hunk td { background: var(--hunk); color: var(--pi-muted); padding: 1px 8px }
+  .note { color: var(--pi-muted); padding: 6px var(--x) }
+  .empty { color: var(--pi-muted); padding: 24px; text-align: center }
+  .error { color: var(--pi-red); padding: 10px var(--x) }
   @media (max-width: 640px) {
     .app { grid-template-columns: minmax(0, 1fr) }
     .app.reading .side { display: none } .app:not(.reading) .main { display: none }
-    .back { display: block } .app .side { border-right: 0 }
+    .app .back { display: block } .app .side { border-right: 0 }
   }
 </style>
 <div class="app" id="app">

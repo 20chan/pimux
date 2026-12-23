@@ -21,6 +21,7 @@ export function WidgetCard({
   canDrive,
   fill,
   page,
+  embedded,
 }: {
   hostId: string;
   widgetId: string;
@@ -29,6 +30,8 @@ export function WidgetCard({
   fill?: boolean;
   /** It is the widget's own page: no button to open it there. */
   page?: boolean;
+  /** Part of a list or pane (no box of its own); `fill` is too. */
+  embedded?: boolean;
 }) {
   const queryClient = useQueryClient();
   const detail = useQuery(widgetQueryOptions(hostId, widgetId));
@@ -63,10 +66,18 @@ export function WidgetCard({
     'size-6 flex items-center justify-center cursor-pointer text-muted hover:text-fg disabled:opacity-30 disabled:cursor-default';
 
   return (
+    // Boxed only in the transcript; a pane, the widgets list or the widget's page shows it edge to edge.
     <div
-      className={cn('border border-muted/60', fill && 'flex flex-col h-full')}
+      className={cn(
+        fill ? 'flex flex-col h-full' : !embedded && 'border border-muted/40',
+      )}
     >
-      <div className="h-7 shrink-0 flex flex-row items-center gap-1 px-2 text-xs border-b border-muted/40">
+      <div
+        className={cn(
+          'h-7 shrink-0 flex flex-row items-center gap-1 text-xs border-b border-muted/30',
+          fill || embedded ? 'px-(--pane-x)' : 'px-2',
+        )}
+      >
         <span
           className="font-bold truncate"
           title={widget.description ?? undefined}

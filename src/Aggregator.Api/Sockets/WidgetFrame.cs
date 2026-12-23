@@ -46,7 +46,8 @@ public static partial class WidgetFrame {
   private static partial Regex Doctype();
 
   // Messages are {channel: "pimux-widget", kind, ...}. To the page: ready, change {id, ops}, send {id, json},
-  // error {text}, height {px}, presence-set {json}, answer {id, ok, json | error}, git {id, op, args}. From the page: state {value,
+  // error {text}, height {px}, presence-set {json}, answer {id, ok, json | error}, git {id, op, args}. From the page
+  // also: theme {vars, css, dark} (the user's colors and fonts as --pi-* variables). From the page: state {value,
   // revision}, changed {id, ok, revision | error}, sent {id, ok, error}, presence {people}, run {id, code}, git-result
   // {id, ok, data | error}.
   // A change is shown at once; the ops still unanswered are applied again on top of every state the page sends, so the
@@ -55,6 +56,26 @@ public static partial class WidgetFrame {
 (() => {
   const channel = "pimux-widget";
   const post = (message) => { try { parent.postMessage({ channel, ...message }, "*"); } catch {} };
+  // pimux's look as the default: --pi-* variables (the page sends the user's theme once loaded) on html, body and
+  // controls, at zero specificity (:where) and before the widget's own styles, so any rule of the widget wins.
+  const defaults = document.createElement("style");
+  defaults.textContent = `:where(:root) { --pi-bg: #e7e2db; --pi-fg: #1f1d1a; --pi-muted: #837d73; --pi-red: #a93e41; --pi-green: #247424; --pi-yellow: #7f6109; --pi-blue: #3b6399; --pi-magenta: #654988; --pi-cyan: #306a69; --pi-font: ui-monospace, Menlo, Consolas, monospace; --pi-mono: var(--pi-font); --pi-line: color-mix(in srgb, var(--pi-muted) 35%, transparent); --pi-hover: color-mix(in srgb, var(--pi-fg) 5%, transparent); --pi-selected: color-mix(in srgb, var(--pi-fg) 9%, transparent); background: var(--pi-bg); color: var(--pi-fg); font: 13px/1.5 var(--pi-font) }
+:where(body) { margin: 0; padding: 8px 12px }
+:where(h1, h2, h3, h4) { font-size: 14px; font-weight: 700; margin: 10px 0 6px }
+:where(h1) { font-size: 16px }
+:where(a) { color: inherit; text-decoration-color: var(--pi-muted) }
+:where(button, input, select, textarea) { font: inherit; color: inherit }
+:where(button) { border: 1px solid var(--pi-fg); background: transparent; padding: 1px 8px; cursor: pointer }
+:where(button:hover:not(:disabled)) { background: var(--pi-fg); color: var(--pi-bg) }
+:where(button:disabled) { color: var(--pi-muted); border-color: var(--pi-muted); cursor: default }
+:where(input:not([type=checkbox], [type=radio], [type=range], [type=color]), select, textarea) { border: 1px solid var(--pi-line); background: transparent; padding: 1px 6px; outline: none }
+:where(input:focus, select:focus, textarea:focus) { border-color: var(--pi-muted) }
+:where(input[type=checkbox], input[type=radio], input[type=range], progress) { accent-color: var(--pi-fg) }
+:where(hr) { border: 0; border-top: 1px solid var(--pi-line) }
+:where(code, pre, kbd, samp) { font-family: var(--pi-mono) }`;
+  // Before the bridge's own script (no <head> may exist yet when it runs), so before every style of the widget.
+  const theme = document.createElement("style");
+  document.currentScript.before(theme, defaults);
   const text = (values) => values.map((v) => { try { return typeof v === "string" ? v : v instanceof Error ? String(v.stack || v) : JSON.stringify(v); } catch { return String(v); } }).join(" ").slice(0, 2000);
   const original = console.error;
   console.error = (...values) => { post({ kind: "error", text: text(values) }); original.apply(console, values); };
@@ -178,6 +199,14 @@ public static partial class WidgetFrame {
       if (m.ok && typeof m.revision === "number") flight.revision = m.revision; else flights.delete(m.id);
       show();
       if (m.ok) flight.resolve(); else flight.reject(new Error(String(m.error)));
+    }
+    if (m.kind === "theme" && m.vars && typeof m.vars === "object") {
+      for (const [name, value] of Object.entries(m.vars)) {
+        if (/^--pi-[a-z-]+$/.test(name) && typeof value === "string" && value.length < 500) document.documentElement.style.setProperty(name, value);
+      }
+      // The theme's own stylesheet (its @font-face and @import of web fonts), before everything else.
+      if (typeof m.css === "string" && m.css.length < 200000) theme.textContent = m.css;
+      document.documentElement.style.colorScheme = m.dark ? "dark" : "light";
     }
     if (m.kind === "presence" && Array.isArray(m.people)) {
       people = Object.freeze(m.people);

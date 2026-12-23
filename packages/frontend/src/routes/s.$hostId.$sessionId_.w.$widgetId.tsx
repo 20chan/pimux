@@ -21,11 +21,11 @@ function RouteComponent() {
     sessionQueryOptions(hostId, sessionId),
   );
   return (
-    <div className="h-[calc(100dvh-var(--header-height))] flex flex-col px-(--pane-x) pb-2">
+    <div className="h-[calc(100dvh-var(--header-height))] flex flex-col">
       <Link
         to="/s/$hostId/$sessionId"
         params={{ hostId, sessionId }}
-        className="h-9 shrink-0 flex flex-row items-center gap-1 text-sm text-muted hover:text-fg w-fit"
+        className="h-9 shrink-0 flex flex-row items-center gap-1 px-(--pane-x) text-sm text-muted hover:text-fg w-fit"
       >
         <ChevronLeft size={15} />
         <span className="truncate">{sessionLabel(summary)}</span>

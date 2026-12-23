@@ -1843,6 +1843,13 @@ try {
       assert.doesNotMatch(csp, /allow-same-origin/);
       const body = await page.text();
       assert.ok(body.includes('<p>one</p>') && body.includes('pimux-widget'));
+      // The bridge must at least compile: a syntax error there (a duplicate declaration, say) breaks every widget.
+      const bridge = /<script>([\s\S]*?)<\/script>/.exec(body)?.[1] ?? '';
+      assert.ok(bridge.includes('pimux-widget'));
+      assert.doesNotThrow(
+        () => new Function(bridge),
+        'the widget bridge compiles',
+      );
       assert.equal((await fetch(`${server.url}${url}x`)).status, 404);
     },
   );

@@ -25,6 +25,31 @@ After writing or changing the file, call `widget_show({ name })`: it uploads the
 shows it inline in this session's transcript in the web app. `pin: true` also keeps it as a tab of
 the session. Each save is a new version; the web app lets people step back through them.
 
+## Design: make it look like part of pimux
+
+People open widgets beside a session, in its widgets tab or on a page of their own: inside pimux, not as a separate
+app. Build them the way pimux itself looks.
+
+- **Use the theme, not your own palette.** The frame defines the user's theme as CSS variables and already applies
+  them to the page, text and form controls: `--pi-bg`, `--pi-fg`, `--pi-muted` (secondary text), `--pi-line`
+  (hairlines), `--pi-hover`, `--pi-selected`, `--pi-red`, `--pi-green`, `--pi-yellow`, `--pi-blue`,
+  `--pi-magenta`, `--pi-cyan`, `--pi-font`, `--pi-mono`. They follow custom themes, fonts and dark mode. Plain
+  HTML already looks right: the page has a 12px inset, buttons are outlined and invert on hover, inputs are quiet,
+  headings are small. Don't set a page background, a font family or a base text color of your own; mix tints with
+  `color-mix(in srgb, var(--pi-green) 13%, transparent)`. For a full-bleed layout (panes to the edges) set
+  `body { padding: 0 }`.
+- **No box around the widget.** The bar above the frame shows its title, versions and who has it open: no page title,
+  outer margin, border, shadow or rounded card. Fill the width; in a pinned tab or on its own page fill the height
+  too (`height: 100vh` with the scrolling inside), and lay it out in panes split by 1px `var(--pi-line)` lines.
+- **Flat and dense, like a tool.** 12–13px text (the default is 13px), 4–12px spacing, rows about 28px, no gradients
+  or shadows on controls, square corners or at most 2px. Use color for meaning only (green added or done, red
+  removed or failed, yellow waiting) and `--pi-muted` for everything secondary. Selection: `--pi-selected` with a
+  2px inset bar on the left (`box-shadow: inset 2px 0 0 var(--pi-muted)`).
+- **Narrow too.** It must work from a 320px phone to a full window: switch from side-by-side panes to one pane with a
+  back button below about 640px.
+- **Content can be itself.** A chart, a 3D model, a map or a design preview may use its own colors; the controls
+  around it still follow the theme.
+
 ## What it can and can't do
 
 It runs in a sandboxed frame with an origin of its own: no access to pimux's login, API, storage

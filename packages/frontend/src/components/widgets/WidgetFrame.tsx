@@ -17,6 +17,7 @@ import {
   frameHeight,
   widgetSendText,
 } from '#/lib/widgetBridge';
+import { widgetTheme } from '#/lib/widgetTheme';
 import { widgetQueryOptions } from '../queries';
 import { WIDGET_RUN_EVENT, type WidgetRun } from '../sessions/useHostEvents';
 
@@ -191,6 +192,7 @@ export function WidgetFrame({
     switch (message.kind) {
       case 'ready':
         setReady(true);
+        post({ kind: 'theme', ...(await widgetTheme()) });
         return;
       case 'height':
         setHeight(message.px);
@@ -290,9 +292,8 @@ export function WidgetFrame({
       title={widget.title ?? widget.name}
       // Also in the frame's own policy: without allow-same-origin it runs in an origin of its own.
       sandbox="allow-scripts allow-modals"
-      className={
-        fill ? 'w-full h-full block bg-white' : 'w-full block bg-white'
-      }
+      // Transparent: the widget's page has pimux's background (the bridge's defaults), so it sits in the page.
+      className={fill ? 'w-full h-full block' : 'w-full block'}
       style={fill ? undefined : { height: frameHeight(height) }}
     />
   );

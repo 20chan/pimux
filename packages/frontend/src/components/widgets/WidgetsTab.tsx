@@ -112,12 +112,13 @@ function WidgetList({
               </span>
             </button>
             {open === w.id && (
-              <div className="px-(--pane-x) pb-2">
+              <div className="border-y border-muted/30">
                 <WidgetCard
                   hostId={hostId}
                   widgetId={w.id}
                   sessionBase={base}
                   canDrive={canDrive}
+                  embedded
                 />
               </div>
             )}
