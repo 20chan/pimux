@@ -20,6 +20,7 @@ import {
   saveConfig,
 } from './config.ts';
 import { Connection, type ConnectionStatus } from './connection.ts';
+import { FooterInfo } from './footer.ts';
 import { git } from './git.ts';
 import { Mirror } from './mirror.ts';
 import { registerWidgetTools } from './widget-tools.ts';
@@ -38,6 +39,7 @@ class Runtime {
   readonly mirror: Mirror;
   readonly children: ChildTailer | null;
   readonly widgets: WidgetSync;
+  private readonly footer: FooterInfo;
   private interval: NodeJS.Timeout;
   private readonly ctx: ExtensionContext;
   private readonly pi: ExtensionAPI;
@@ -61,6 +63,8 @@ class Runtime {
       onStatus: (status) => this.showStatus(status),
     });
     this.mirror = new Mirror(pi, ctx, (m) => this.connection.send(m));
+    this.footer = new FooterInfo(ctx);
+    this.mirror.footer = this.footer;
     this.widgets = new WidgetSync(
       [globalWidgets(agentDir()), projectWidgets(ctx.cwd), builtinWidgets()],
       (method, params) => this.connection.call(method, params),
@@ -100,6 +104,7 @@ class Runtime {
     this.ctx.ui.setWidget('agg-background', undefined);
     clearInterval(this.interval);
     this.widgets.stop();
+    this.footer.stop();
     this.children?.stop();
     this.mirror.ended();
     this.mirror.stop();

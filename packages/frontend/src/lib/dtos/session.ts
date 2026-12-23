@@ -20,6 +20,10 @@ export interface SessionState {
   /** Started by the host daemon (headless): dialogs can be answered from the web. */
   daemon: boolean;
   uiRequest: UiRequest | null;
+  /** The git branch of the session's folder, while pi runs. */
+  branch?: string | null;
+  /** What its extensions show in pi's footer (`setStatus`), key → text with ANSI colors, while pi runs. */
+  statuses?: Record<string, string> | null;
 }
 
 export interface SessionSummary extends SessionState {

@@ -196,7 +196,11 @@ public static class HostSocket {
           break;
         }
         var previous = live.state;
-        live.state = message.GetProperty("state").Deserialize<LiveState>(JsonSerializerOptions.Web)!;
+        var reported = message.GetProperty("state").Deserialize<LiveState>(JsonSerializerOptions.Web)!;
+        live.state = reported with {
+          statuses = HostHub.ClipStatuses(reported.statuses),
+          branch = reported.branch?[..Math.Min(reported.branch.Length, 200)],
+        };
         Plugins.Notifier.OnState(live, previous, logger);
         if (previous.waitingUi != null && live.state.waitingUi == null) {
           live.uiRequest = null;
@@ -270,6 +274,19 @@ public static class HostSocket {
           live.uiRequest = null;
           await PublishState(userId, live.info.id);
         }
+        break;
+      }
+      case "statuses": {
+        var sessionId = message.GetProperty("sessionId").GetString()!;
+        // Only a daemon. Kept even before the session's pi has connected (its first statuses come early); a running
+        // session someone else's daemon runs is not this one's to describe.
+        var live = HostHub.Get(userId, sessionId);
+        if (!connection.daemon || (live != null && !IsDaemonOf(connection, live))) {
+          break;
+        }
+        var statuses = message.GetProperty("statuses").Deserialize<Dictionary<string, string>>() ?? [];
+        HostHub.SetRpcStatuses(userId, sessionId, HostHub.ClipStatuses(statuses)!);
+        await PublishState(userId, sessionId);
         break;
       }
       case "result":

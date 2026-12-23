@@ -3,6 +3,7 @@ import { MAYBE_OPEN } from '@pi-aggregator/protocol';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { FileText, Folder, Paperclip, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type AnsiColor, parseAnsi } from '#/lib/ansi';
 import {
   abortSession,
   type CommandCompletion,
@@ -248,7 +249,8 @@ export function Composer({ base, state, access }: ComposerProps) {
         onRestore={() => restore.mutate()}
         restoring={restore.isPending}
       />
-      <div className="relative">
+      {/* One box: the prompt, then its buttons in the bottom right corner. */}
+      <div className="relative border border-muted/60 focus-within:border-fg">
         {completion.open && (
           <CompletionList
             completion={completion}
@@ -321,75 +323,75 @@ export function Composer({ base, state, access }: ComposerProps) {
                 : 'message pi…'
           }
           aria-label="prompt"
-          className="w-full bg-transparent border border-muted/60 p-1 resize-none focus:outline-none focus:border-fg"
+          className="block w-full bg-transparent p-1 resize-none focus:outline-none"
         />
-      </div>
-      <div className="flex flex-row flex-wrap items-center gap-1">
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => {
-            attach([...(e.target.files ?? [])]);
-            e.target.value = '';
-          }}
-        />
-        <button
-          type="button"
-          aria-label="attach images or files"
-          title="attach images or files (or paste, or drop them here)"
-          className={buttonClass}
-          disabled={upload.isPending}
-          onClick={() => fileInput.current?.click()}
-        >
-          <Paperclip size={18} className="inline" />
-        </button>
-        <span className="flex-1" />
-        {busy && (
+        <div className="flex flex-row flex-wrap items-center justify-end gap-1 px-1 pb-1 text-sm">
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              attach([...(e.target.files ?? [])]);
+              e.target.value = '';
+            }}
+          />
           <button
             type="button"
-            className={dangerButtonClass}
-            title="stop and take the queued prompts back into the composer (Esc in pi)"
-            disabled={abort.isPending}
-            onClick={() => abort.mutate()}
+            aria-label="attach images or files"
+            title="attach images or files (or paste, or drop them here)"
+            className={buttonClass}
+            disabled={upload.isPending}
+            onClick={() => fileInput.current?.click()}
           >
-            stop
+            <Paperclip size={14} className="inline" />
           </button>
-        )}
-        {busy ? (
-          <>
+          {busy && (
             <button
               type="button"
-              title="delivered after the current tool calls (Enter)"
+              className={dangerButtonClass}
+              title="stop and take the queued prompts back into the composer (Esc in pi)"
+              disabled={abort.isPending}
+              onClick={() => abort.mutate()}
+            >
+              stop
+            </button>
+          )}
+          {busy ? (
+            <>
+              <button
+                type="button"
+                title="delivered after the current tool calls (Enter)"
+                className={buttonClass}
+                disabled={!canSend}
+                onClick={() => send.mutate({ deliverAs: 'steer' })}
+              >
+                steer
+              </button>
+              <button
+                type="button"
+                title="delivered when the agent finishes (Alt+Enter)"
+                className={buttonClass}
+                disabled={!canSend}
+                onClick={() => send.mutate({ deliverAs: 'followUp' })}
+              >
+                follow-up
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              title="Enter"
               className={buttonClass}
               disabled={!canSend}
               onClick={() => send.mutate({ deliverAs: 'steer' })}
             >
-              steer
+              {send.isPending && offline ? 'starting pi…' : 'send'}
             </button>
-            <button
-              type="button"
-              title="delivered when the agent finishes (Alt+Enter)"
-              className={buttonClass}
-              disabled={!canSend}
-              onClick={() => send.mutate({ deliverAs: 'followUp' })}
-            >
-              follow-up
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            title="Enter"
-            className={buttonClass}
-            disabled={!canSend}
-            onClick={() => send.mutate({ deliverAs: 'steer' })}
-          >
-            {send.isPending && offline ? 'starting pi…' : 'send'}
-          </button>
-        )}
+          )}
+        </div>
       </div>
+      <StatusLine statuses={state?.statuses} />
       {error && <div className="text-red text-sm">{error.message}</div>}
       {maybeOpen && (
         <button
@@ -557,3 +559,47 @@ function CompletionList({
     </div>
   );
 }
+
+/** What the session's extensions show in pi's footer, as pi orders them (by key), in theme colors. */
+function StatusLine({
+  statuses,
+}: {
+  statuses: Record<string, string> | null | undefined;
+}) {
+  const entries = Object.entries(statuses ?? {})
+    .filter(([, text]) => text.trim() !== '')
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (entries.length === 0) {
+    return null;
+  }
+  return (
+    <div
+      className="flex flex-row flex-wrap gap-x-3 px-0.5 text-xs text-muted"
+      title="statuses the session's extensions show (pi's footer)"
+    >
+      {entries.map(([key, text]) => (
+        <span key={key} className="whitespace-nowrap">
+          {parseAnsi(text).map((segment, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text, in order
+            <span
+              key={i}
+              className={segment.color && ANSI_CLASS[segment.color]}
+            >
+              {segment.text}
+            </span>
+          ))}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+const ANSI_CLASS: Record<AnsiColor, string> = {
+  red: 'text-red',
+  green: 'text-green',
+  yellow: 'text-yellow',
+  blue: 'text-blue',
+  magenta: 'text-magenta',
+  cyan: 'text-cyan',
+  muted: 'text-muted',
+};

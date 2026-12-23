@@ -27,6 +27,8 @@ const pi = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] });
 let client: Socket | null = null;
 /** Dialog id → its line, until pi gets an answer or the dialog times out. */
 const dialogs = new Map<string, string>();
+/** Status key → its last setStatus line, replayed like dialogs (a new daemon shows them without waiting). */
+const statuses = new Map<string, string>();
 let stderrTail = '';
 let stopping = false;
 let everConnected = false;
@@ -81,6 +83,16 @@ pi.stdout.on(
         if (typeof record.timeout === 'number') {
           setTimeout(() => dialogs.delete(id), record.timeout).unref();
         }
+      } else if (
+        record?.type === 'extension_ui_request' &&
+        record.method === 'setStatus' &&
+        typeof record.statusKey === 'string'
+      ) {
+        if (typeof record.statusText === 'string') {
+          statuses.set(record.statusKey, line);
+        } else {
+          statuses.delete(record.statusKey);
+        }
       }
     }
     send(line);
@@ -129,7 +141,7 @@ const server = createServer((socket) => {
   );
   everConnected = true;
   send(JSON.stringify({ type: 'keeper', pid: pi.pid }));
-  for (const line of dialogs.values()) {
+  for (const line of [...statuses.values(), ...dialogs.values()]) {
     send(line);
   }
   if (exitLine) {

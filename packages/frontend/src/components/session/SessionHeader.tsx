@@ -6,7 +6,7 @@ import { homePath, sessionLabel } from '#/lib/utils';
 import { StatusDot } from '../StatusDot';
 
 /**
- * Sticky at the top of the session: name and status, then where it runs (from lg).
+ * Sticky at the top of the session: name and status, then where it runs (muted) and its model and thinking level.
  * Phones: back and the inspector (⋯) on either side, as 40px touch targets.
  */
 export function SessionHeader({
@@ -57,8 +57,25 @@ export function SessionHeader({
             </span>
           )}
         </div>
-        <div className="max-lg:hidden text-xs text-muted truncate">
-          {summary.hostName} · {homePath(s.cwd)}
+        <div className="flex flex-row items-baseline gap-3 text-xs text-muted min-w-0 whitespace-nowrap">
+          <span className="truncate min-w-0" title={s.cwd}>
+            {summary.hostName} · {homePath(s.cwd)}
+            {s.branch && ` (${s.branch})`}
+          </span>
+          {s.model && (
+            <span
+              className="ml-auto shrink-0 text-fg"
+              title={`${s.model}${s.thinking ? ` · thinking ${s.thinking}` : ''}`}
+            >
+              {s.model.slice(s.model.indexOf('/') + 1)}
+              {s.thinking && s.thinking !== 'off' && (
+                <>
+                  <span className="text-muted"> · </span>
+                  {s.thinking}
+                </>
+              )}
+            </span>
+          )}
         </div>
       </div>
       <button

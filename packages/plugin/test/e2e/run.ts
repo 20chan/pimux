@@ -946,6 +946,24 @@ try {
     },
   );
 
+  await step(
+    "a daemon-run session's footer statuses (setStatus over RPC) reach the web",
+    async () => {
+      const statuses = await waitFor(
+        'statuses',
+        async () =>
+          (
+            await web.req<{ statuses?: Record<string, string> | null }>(
+              'GET',
+              managedBase(),
+            )
+          ).statuses,
+        30_000,
+      );
+      assert.match(statuses.pimux ?? '', /pimux/);
+    },
+  );
+
   await step('extension dialogs are answered from the web', async () => {
     await waitFor('idle', async () => !(await get()).live?.busy);
     await web.req('POST', `${managedBase()}/prompt`, {
@@ -2079,6 +2097,13 @@ try {
       }>('POST', `${firstBase()}/git`, { op: 'status', args: {} });
       assert.ok(status.files.some((f) => f.path === 'notes.md'));
       assert.match(status.patch, /\+world/);
+      await waitFor(
+        'the branch in the session state',
+        async () =>
+          (await web.req<{ branch?: string | null }>('GET', firstBase()))
+            .branch === 'main',
+        30_000,
+      );
 
       // The composer's completions: files for @, pi's commands for /.
       const files = await web.req<{ path: string; dir: boolean }[]>(

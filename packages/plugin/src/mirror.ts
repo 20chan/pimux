@@ -44,6 +44,9 @@ export class Mirror {
   private readonly ctx: ExtensionContext;
   private readonly send: (message: HostMessage) => void;
 
+  /** Branch and extension statuses, for the web's subtitle and status line. */
+  footer: { branch?: string; statuses?: Record<string, string> } | null = null;
+
   constructor(
     pi: ExtensionAPI,
     ctx: ExtensionContext,
@@ -450,6 +453,8 @@ export class Mirror {
       queuePaused: this.followUps.paused || undefined,
       waitingUi: this.waitingUi,
       context: this.context(),
+      branch: this.footer?.branch,
+      statuses: this.footer?.statuses,
     };
   }
 

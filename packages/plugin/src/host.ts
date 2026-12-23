@@ -22,6 +22,7 @@ import {
 import { completeCommands, completeFiles } from './complete.ts';
 import { agentDir, loadConfig } from './config.ts';
 import { Connection } from './connection.ts';
+import { clipStatuses } from './footer.ts';
 import { git } from './git.ts';
 import {
   checkSource,
@@ -60,6 +61,9 @@ interface Managed {
   sessionId: string;
   sessionFile?: string;
   dialogs: Map<string, UiRequest>;
+  /** The footer statuses its pi set (RPC `setStatus`), sent to the server. */
+  statuses: Map<string, string>;
+  statusTimer?: NodeJS.Timeout;
 }
 
 /** Where the keepers of the daemon's pi put their sockets (`keeper.ts`). */
@@ -152,7 +156,11 @@ class HostDaemon {
         continue;
       }
       const socket = join(dir, name);
-      const m = { sessionId: '', dialogs: new Map() } as Managed;
+      const m = {
+        sessionId: '',
+        dialogs: new Map(),
+        statuses: new Map(),
+      } as Managed;
       try {
         m.rpc = await RpcProcess.attach(socket, (record) =>
           this.onRecord(m, record),
@@ -192,6 +200,10 @@ class HostDaemon {
       );
     }
     for (const m of this.managed) {
+      // A server restarted forgets them.
+      if (m.statuses.size > 0) {
+        this.reportStatuses(m);
+      }
       for (const request of m.dialogs.values()) {
         this.connection.send({
           type: 'ui_request',
@@ -381,7 +393,11 @@ class HostDaemon {
       }
     }
 
-    const m = { sessionId: '', dialogs: new Map() } as Managed;
+    const m = {
+      sessionId: '',
+      dialogs: new Map(),
+      statuses: new Map(),
+    } as Managed;
     m.rpc = await RpcProcess.start(
       this.piBin,
       [
@@ -430,7 +446,45 @@ class HostDaemon {
     m.sessionFile = state.sessionFile;
   }
 
+  /** pi in RPC mode sends each footer status here: reported for the session, a burst sent once. */
+  private onStatus(m: Managed, record: RpcRecord) {
+    if (typeof record.statusKey !== 'string') {
+      return;
+    }
+    if (typeof record.statusText === 'string') {
+      m.statuses.set(record.statusKey, record.statusText);
+    } else {
+      m.statuses.delete(record.statusKey);
+    }
+    this.reportStatuses(m);
+  }
+
+  // A burst (a reattach replays them all) is sent once; before pi's session id is known, a little later.
+  private reportStatuses(m: Managed) {
+    m.statusTimer ??= setTimeout(() => {
+      m.statusTimer = undefined;
+      if (!m.sessionId) {
+        if (this.managed.has(m) || m.rpc?.alive) {
+          this.reportStatuses(m);
+        }
+        return;
+      }
+      this.connection.send({
+        type: 'statuses',
+        sessionId: m.sessionId,
+        statuses: clipStatuses(m.statuses) ?? {},
+      });
+    }, 300);
+  }
+
   private onRecord(m: Managed, record: RpcRecord) {
+    if (
+      record.type === 'extension_ui_request' &&
+      record.method === 'setStatus'
+    ) {
+      this.onStatus(m, record);
+      return;
+    }
     if (
       record.type !== 'extension_ui_request' ||
       !DIALOGS.has(String(record.method))

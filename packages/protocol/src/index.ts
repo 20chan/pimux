@@ -67,6 +67,10 @@ export interface LiveState {
   waitingUi: { kind: string; title?: string } | null;
   /** How full the model's context is (pi's estimate); tokens is null right after a compaction. */
   context?: { tokens: number | null; window: number };
+  /** The git branch of the session's folder (or a short commit when detached). */
+  branch?: string;
+  /** What the session's extensions show in pi's footer (`ctx.ui.setStatus`), key → text with ANSI colors. */
+  statuses?: Record<string, string>;
 }
 
 export interface ToolProgress {
@@ -91,6 +95,8 @@ export interface ModelOption {
 
 /** host → server */
 export type HostMessage =
+  /** Host daemon: the statuses the extensions in a session's pi set (`setStatus` over RPC), key → text. */
+  | { type: 'statuses'; sessionId: string; statuses: Record<string, string> }
   | {
       type: 'hello';
       token: string;

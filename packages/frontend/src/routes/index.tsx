@@ -165,7 +165,7 @@ function RouteComponent() {
                 <span className="lg:hidden">sessions</span>
                 <span className="max-lg:hidden">all sessions</span>
               </div>
-              <div className="max-lg:hidden text-xs text-muted">
+              <div className="text-xs text-muted">
                 {count(filtered)} of {count(rows)} sessions
               </div>
             </div>

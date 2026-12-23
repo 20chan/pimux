@@ -14,15 +14,10 @@ html {
   overflow-anchor: none;
 }
 
-/* The app shell's top bar, and the session's sticky header under it (two lines from lg). */
+/* The app shell's top bar, and the session's sticky header under it (two lines: name, then where and which model). */
 :root {
   --header-height: 2.5rem;
-  --session-bar-height: 2.5rem;
-}
-@media (width >= 64rem) {
-  :root {
-    --session-bar-height: 3.25rem;
-  }
+  --session-bar-height: 3.25rem;
 }
 /* Phones: a session page has its own header in place of the top bar. */
 @media (width < 64rem) {

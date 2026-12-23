@@ -8,7 +8,9 @@ namespace Aggregator.Sockets;
 public record UiWait(string kind, string? title);
 public record QueuedPrompt(string mode, string text, string? id = null, int? images = null);
 public record LiveContext(int? tokens, int window);
-public record LiveState(bool busy, bool pending, UiWait? waitingUi, QueuedPrompt[]? queue = null, bool? queuePaused = null, LiveContext? context = null);
+// branch, statuses: pi's footer (git branch; extensions' `setStatus` texts with ANSI colors), for the web's subtitle and status line.
+public record LiveState(bool busy, bool pending, UiWait? waitingUi, QueuedPrompt[]? queue = null, bool? queuePaused = null, LiveContext? context = null,
+  string? branch = null, Dictionary<string, string>? statuses = null);
 
 // What is connected right now. Nothing here is persisted; a restart starts empty and hosts reconnect.
 public class LiveSession(string userId, Session info, HostConnection connection, bool readOnly) {
@@ -85,6 +87,16 @@ public static class HostHub {
   public static void ReleaseUiRequest(string userId, string sessionId) =>
     heldUiRequests.TryRemove(Key(userId, sessionId), out _);
 
+  // Footer statuses a host daemon reports for the sessions it runs (their pi is in RPC mode: no footer to read).
+  static readonly ConcurrentDictionary<string, Dictionary<string, string>> rpcStatuses = new();
+
+  public static void SetRpcStatuses(string userId, string sessionId, Dictionary<string, string> statuses) =>
+    rpcStatuses[Key(userId, sessionId)] = statuses;
+
+  /** At most 20, each key 60 and text 300 characters: they come from the machine and go to every viewer. */
+  public static Dictionary<string, string>? ClipStatuses(Dictionary<string, string>? statuses) =>
+    statuses?.Take(20).ToDictionary(p => p.Key[..Math.Min(p.Key.Length, 60)], p => p.Value[..Math.Min(p.Value.Length, 300)]);
+
   public static LiveSession? Get(string userId, string sessionId) => sessions.GetValueOrDefault(Key(userId, sessionId));
 
   public static LiveSession Require(string userId, string sessionId) =>
@@ -123,5 +135,8 @@ public static class HostHub {
     ["leafId"] = session.leafId,
     ["daemon"] = live?.connection.managedBy != null,
     ["uiRequest"] = live?.uiRequest == null ? null : JsonNode.Parse(live.uiRequest.Value.GetRawText()),
+    ["branch"] = live?.state.branch,
+    ["statuses"] = live == null ? null
+      : JsonSerializer.SerializeToNode(live.state.statuses ?? rpcStatuses.GetValueOrDefault(Key(live.userId, session.id))),
   };
 }
