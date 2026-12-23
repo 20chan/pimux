@@ -32,17 +32,23 @@ to cover everything you want too, it may save you some time.
   directory, dates, duration, prompts) and search (⌘K from anywhere). Hide the ones you're done
   with.
 - **Live transcripts**: messages, tool calls, images and markdown stream in as pi writes them.
-  The prompt list beside it follows your place and jumps to any earlier prompt.
+  The prompt list beside it follows your place and jumps to any earlier prompt. Code the agent
+  cites as a link (``[`fn()`](src/a.ts#L10)``) shows its path after it, as pi's terminal does; click
+  the path to copy it. What extensions announce with `ctx.ui.notify` (a command's answer) shows in
+  the transcript too.
 - **Drive from the web**: send prompts, steer a running turn, queue follow-ups and edit or
   reorder them. Web and terminal share pi's own queue, so both stay in sync. Switch model or
   thinking level, compact, rename (the same name as pi's `/name`), and answer extension dialogs.
-  The session's header shows its folder, git branch, model and thinking level, and the line under the
-  prompt what its extensions show in pi's footer (`ctx.ui.setStatus`, colors included).
-  As in pi's editor, `@` completes the project's file paths and `/` its commands (extension
-  commands, prompt templates, skills, and `/compact`, `/name`, `/model`, `/thinking`); paste or drop
-  images and files into the prompt.
+  The session's header shows its folder, git branch, model and thinking level (and **fast** while
+  [`@pi-plugins/fast-mode`](https://www.npmjs.com/package/@pi-plugins/fast-mode) applies), and the
+  line under the prompt what its extensions show in pi's footer (`ctx.ui.setStatus`, colors
+  included). As in pi's editor, `@` completes the project's file paths and `/` its commands
+  (extension commands, prompt templates, skills, and `/compact`, `/name`, `/model`, `/thinking` with
+  their values), ranked as [fzf](https://github.com/junegunn/fzf) ranks them; paste or drop images
+  and files into the prompt.
 - **Headless sessions**: with the optional host daemon, start new sessions and stop them with no
-  terminal open. Prompting a closed session starts pi on it again in the background.
+  terminal open. Opening or prompting a closed session starts pi on it again in the background,
+  and pi left idle stops by itself. See [Idle sessions](#idle-sessions).
 - **Widgets**: the agent writes small HTML apps (a chart, a form, a checklist, a preview) that
   show in the web app, inline in the transcript or pinned as a tab, with state shared live between
   you, your teammates and the agent, and who has them open. See [Widgets](#widgets).
@@ -252,6 +258,9 @@ connects and every 5 minutes after, and catches up ones that grew since. It skip
 running ones (mirrored live already) and ones older than the retention period. `PI_AGG_SYNC=0`
 turns this off for the machine; `PI_AGG_SYNC_EVERY` sets the interval in seconds.
 
+**Packages.** With the daemon running, **machines → packages** lists the pi packages in the
+machine's settings and installs, removes, updates and turns them on or off through the pi CLI.
+
 The daemon starts the first `pi` on `PATH` outside `node_modules`; set `PI_AGG_PI_BIN` to choose
 another.
 
@@ -281,6 +290,26 @@ the daemon alone doesn't. Without systemd (or with `PI_AGG_SCOPE=0`) keepers are
 from the daemon, which survives a daemon restarted by hand but not a service manager that kills
 the daemon's whole process group.
 
+#### Idle sessions
+
+Opening a closed session in the web app starts its pi after 2 seconds ("starting pi…" in the
+header), so its commands and footer are there before you send anything; until then it shows the
+command list and branch it last had. Starting pi writes nothing to the session, so its "last
+active" time stays.
+
+pi that the daemon runs stop once idle, and start again on the next prompt or opening. Under
+**settings → idle sessions**, per account (0 turns a limit off):
+
+| Setting | Default | |
+|---|---|---|
+| opened, nothing sent | 5 min | a pi only started by opening its page |
+| after it last worked | 30 min | counted from its last run, or from when its page was closed |
+| idle ones per machine | 6 | past that, the least recently used stop first |
+
+A pi is never stopped while it works, has a queue or an open dialog, has a subagent still
+working, or has its page open somewhere. Terminal pi are never touched. Each stop is in the
+machine's audit log.
+
 ## Widgets
 
 A widget is an HTML file the agent writes with its normal tools; the plugin uploads every change.
@@ -309,7 +338,8 @@ A widget is an HTML file the agent writes with its normal tools; the plugin uplo
 - **Versions:** each save is a version, kept on the server; `widget_read` gives the agent any
   version's HTML. Deleting a widget's folder hides it; writing the folder again brings it back.
 - **Where else:** pinned widgets stay loaded while other tabs show; machines → widgets lists every
-  widget of a machine.
+  widget of a machine. **Settings → widgets** turns a machine's global and built-in widgets off for
+  all its sessions.
 - **Built in:** the plugin brings widgets of its own, listed in every session: **Git** (the project's
   history, each commit's diff, and the uncommitted changes). Widgets read the project's git with
   `pi.git` (read-only: log, show, status), run on the session's machine for people who can prompt it.

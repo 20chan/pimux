@@ -394,6 +394,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-24 · docs · README: fzf completion with argument values, fast mode in the header, extensions' notices and code paths in the transcript, idle sessions (warm on open, stop limits table), machines → packages, settings → widgets. Previews not retaken.
 - 2026-12-23 · UI · Clicking a code path after a link's text copies it ("copied" for a moment); works over plain http too. Then: muted with a dotted underline, "copied" as a tooltip at the pointer instead of inline text.
 - 2026-12-23 · UI · Links to code paths show their target, `fn() (src/a.ts#L10)`, as pi's terminal does, instead of a dead link (D44). The path doesn't open the file in the files tab.
 - 2026-12-23 · UI · `@pi-plugins/fast-mode`: "fast" in the header while it applies; any extension's `ctx.ui.notify` shows in the open transcript (not stored) (D43). Needs the plugin reloaded on each pi. Other fast-mode plugins aren't detected; `/fast`'s arguments (on/off/status) don't complete on the web.
