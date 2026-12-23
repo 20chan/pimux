@@ -12,13 +12,13 @@ namespace Aggregator.Controllers;
 // what a session pins needs drive.
 [Authorize]
 public class WidgetController: Controller {
-  // The session's host's global widgets and its project's (scope = the session's folder), pinned ones flagged.
+  // The session's host's global and built-in widgets and its project's (scope = the session's folder), pinned ones flagged.
   [HttpGet("api/hosts/{hostId}/sessions/{sessionId}/widgets")]
   public async Task<IActionResult> ForSession(string hostId, string sessionId) {
     var (host, session) = await ResolveSession(hostId, sessionId, Access.READ);
     var pinned = await Widget.Pinned(host.userId, session.id);
     return Ok((await Widget.List(host.userId, host.id))
-      .Where(w => w.scope == Widget.GLOBAL || w.scope == session.cwd)
+      .Where(w => w.scope is Widget.GLOBAL or Widget.BUILTIN || w.scope == session.cwd)
       .Select(w => Summary(w, pinned.Contains(w.id))));
   }
 
@@ -62,6 +62,31 @@ public class WidgetController: Controller {
     var (_, revision) = await Widget.Change(host.userId, widget.id, req.ops);
     HostSocket.PublishHost(host.id, "widget", null, widget.id);
     return Ok(new { revision });
+  }
+
+  public record GitRequest([Required] string op, JsonElement? args);
+
+  // A widget's `pi.git`: read-only git in the session's folder, run by the session's pi, or by the host daemon when
+  // that pi isn't running. Drive access: it reads the project's code, more than watching a session shows.
+  [HttpPost("api/hosts/{hostId}/sessions/{sessionId}/git")]
+  public async Task<IActionResult> Git(string hostId, string sessionId, [FromBody] GitRequest req) {
+    var (host, session) = await ResolveSession(hostId, sessionId, Access.DRIVE);
+    if (req.op is not ("log" or "show" or "status")) {
+      return BadRequest(new { error = "op is log, show or status" });
+    }
+    var args = req.args is { ValueKind: JsonValueKind.Object } a ? JsonNode.Parse(a.GetRawText()) : new JsonObject();
+    var message = new JsonObject { ["type"] = "git", ["op"] = req.op, ["args"] = args };
+    HostConnection target;
+    if (HostHub.Get(host.userId, session.id) is { readOnly: false } live) {
+      message["sessionId"] = session.id;
+      target = live.connection;
+    } else {
+      target = HostHub.Daemon(host.id)
+        ?? throw new HttpError(409, $"pi isn't running for this session, and {host.name} has no host daemon to read its git");
+      message["cwd"] = session.cwd;
+    }
+    var result = await target.Request(message, TimeSpan.FromSeconds(30));
+    return Content(result.GetRawText(), "application/json");
   }
 
   public record FrameReport(int version, bool visible, string? value, string? sessionId);
@@ -151,14 +176,14 @@ public class WidgetController: Controller {
   public static JsonObject Summary(Widget w, bool pinned) => new() {
     ["id"] = w.id,
     ["name"] = w.name,
-    ["scope"] = w.scope == Widget.GLOBAL ? "global" : "project",
+    ["scope"] = w.scope is Widget.GLOBAL or Widget.BUILTIN ? w.scope : "project",
     ["title"] = w.title,
     ["description"] = w.description,
     ["latest"] = w.latest,
     ["updatedAt"] = w.updatedAt,
     ["pinned"] = pinned,
     // A project widget's folder: on the machines page, where widgets of several projects show together.
-    ["folder"] = w.scope == Widget.GLOBAL ? null : w.scope,
+    ["folder"] = w.scope is Widget.GLOBAL or Widget.BUILTIN ? null : w.scope,
     ["removed"] = w.removedAt != null,
   };
 

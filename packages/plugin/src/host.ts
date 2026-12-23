@@ -21,6 +21,7 @@ import {
 } from '@pi-aggregator/protocol';
 import { agentDir, loadConfig } from './config.ts';
 import { Connection } from './connection.ts';
+import { git } from './git.ts';
 import { RpcProcess, type RpcRecord } from './rpc.ts';
 import {
   findPi,
@@ -29,7 +30,7 @@ import {
   type Scan,
   scanSession,
 } from './sessions.ts';
-import { globalWidgets, WidgetSync } from './widgets.ts';
+import { builtinWidgets, globalWidgets, WidgetSync } from './widgets.ts';
 
 const USAGE = `usage: pi-agg host [-- <extra pi args>]
 
@@ -105,7 +106,7 @@ class HostDaemon {
     this.piArgs = piArgs;
     this.connection = connection(this);
     this.widgets = new WidgetSync(
-      [globalWidgets(agentDir())],
+      [globalWidgets(agentDir()), builtinWidgets()],
       (method, params) => this.connection.call(method, params),
     );
   }
@@ -220,6 +221,12 @@ class HostDaemon {
     switch (message.type) {
       case 'listResumable':
         return await this.listResumable();
+      // For a session whose pi isn't running: in the folder the server names (it started pi there itself).
+      case 'git':
+        if (!message.cwd || !isAbsolute(message.cwd)) {
+          throw new Error('cwd is an absolute folder');
+        }
+        return await git(message.cwd, message.op, message.args);
       case 'readSession':
         return await readSession(this.sessionFile(message.file), message.start);
       case 'spawn':

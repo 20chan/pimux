@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git</title>
+<style>
+  :root {
+    --fg: #24221e; --muted: #7c776d; --line: #e5e0d6; --bg: #fbfaf7; --pane: #fff; --hover: #f3f0e9; --sel: #ebe6da;
+    --add: #e3f3e6; --add-fg: #1f6b35; --del: #fbe7e5; --del-fg: #a3322b; --hunk: #eef1f7; --hunk-fg: #52607a;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; font: 13px/1.45 system-ui, sans-serif; color: var(--fg); background: var(--bg) }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
+  .app { display: grid; grid-template-columns: minmax(220px, 34%) minmax(0, 1fr); height: 100vh }
+  .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--line); background: var(--pane) }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); min-height: 38px }
+  .branch { font-family: var(--mono); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .bar .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .icon { margin-left: auto; color: var(--muted); padding: 2px 6px; border-radius: 4px }
+  .icon:hover { background: var(--hover); color: var(--fg) }
+  .list { overflow: auto; flex: 1 }
+  .item { display: block; width: 100%; text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line) }
+  .item:hover { background: var(--hover) }
+  .item.on { background: var(--sel) }
+  .item .subject { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .item .meta { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 11.5px; margin-top: 1px }
+  .hash { font-family: var(--mono); color: var(--hunk-fg) }
+  .plus { color: var(--add-fg) } .minus { color: var(--del-fg) }
+  .who { font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: #e7ecf7; color: #3c4f7c }
+  .more { padding: 8px 10px; color: var(--muted) } .more button { text-decoration: underline }
+  .main { display: flex; flex-direction: column; min-width: 0; min-height: 0 }
+  .head { padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--pane) }
+  .head h2 { font-size: 14px; margin: 0 0 2px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere }
+  .head .body { white-space: pre-wrap; color: var(--muted); margin: 4px 0 0; font-size: 12.5px }
+  .head .meta { color: var(--muted); font-size: 12px }
+  .back { display: none; color: var(--muted); margin-bottom: 4px }
+  .diff { overflow: auto; flex: 1; padding: 10px 14px 24px }
+  .file { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; background: var(--pane); overflow: hidden }
+  .file > summary { list-style: none; display: flex; gap: 8px; align-items: center; padding: 6px 10px; cursor: pointer; background: #f7f5f0; font-family: var(--mono); font-size: 12px }
+  .file > summary::-webkit-details-marker { display: none }
+  .file > summary .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; direction: rtl; text-align: left }
+  .file > summary .tag { font-family: system-ui, sans-serif; font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: var(--hunk); color: var(--hunk-fg) }
+  table { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: 12px; line-height: 1.5 }
+  td { padding: 0 8px; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere }
+  td.n { width: 1%; min-width: 3.2em; color: #b0aa9f; text-align: right; user-select: none; white-space: nowrap; padding: 0 6px }
+  tr.add td { background: var(--add) } tr.add td.code { color: var(--add-fg) }
+  tr.del td { background: var(--del) } tr.del td.code { color: var(--del-fg) }
+  tr.hunk td { background: var(--hunk); color: var(--hunk-fg); padding: 2px 8px }
+  .note { color: var(--muted); padding: 10px 12px; font-size: 12.5px }
+  .empty { color: var(--muted); padding: 28px; text-align: center }
+  .error { color: var(--del-fg); padding: 12px 14px }
+  @media (max-width: 640px) {
+    .app { grid-template-columns: minmax(0, 1fr) }
+    .app.reading .side { display: none } .app:not(.reading) .main { display: none }
+    .back { display: block } .app .side { border-right: 0 }
+  }
+</style>
+<div class="app" id="app">
+  <aside class="side">
+    <div class="bar"><span class="branch" id="branch">…</span><span class="sub" id="track"></span><button type="button" class="icon" id="refresh" title="Refresh" aria-label="Refresh">↻</button></div>
+    <div class="list" id="list"></div>
+  </aside>
+  <section class="main">
+    <div class="head" id="head"><div class="empty">Pick a commit to see its changes.</div></div>
+    <div class="diff" id="diff"></div>
+  </section>
+</div>
+<script>
+  // Everything shown comes from the repository: always set as text, never as HTML.
+  const el = (tag, props = {}, ...children) => {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "class") node.className = v; else if (k === "text") node.textContent = v; else if (k.startsWith("on")) node[k] = v; else node.setAttribute(k, v);
+    }
+    for (const child of children) if (child != null) node.append(child);
+    return node;
+  };
+  const $ = (id) => document.getElementById(id);
+  // replaceChildren would print a missing (null) part as the text "null".
+  const set = (node, ...children) => node.replaceChildren(...children.filter((c) => c != null));
+  const ago = (iso) => {
+    const s = (Date.now() - new Date(iso).getTime()) / 1000;
+    for (const [n, unit] of [[31536000, "y"], [2592000, "mo"], [86400, "d"], [3600, "h"], [60, "m"]]) if (s >= n) return `${Math.floor(s / n) + unit} ago`;
+    return "just now";
+  };
+
+  let commits = [], more = false, status = null, selected = null, people = [];
+
+  // Unified diff → files → hunks → rows with old and new line numbers.
+  function parsePatch(patch) {
+    const files = [];
+    let file = null, oldN = 0, newN = 0;
+    for (const line of patch.split("\n")) {
+      if (line.startsWith("diff --git ")) {
+        const m = /^diff --git a\/(.*) b\/(.*)$/.exec(line);
+        file = { path: m ? m[2] : line.slice(11), from: m ? m[1] : null, tag: null, rows: [], add: 0, del: 0 };
+        files.push(file);
+      } else if (!file) {
+      } else if (line.startsWith("new file")) file.tag = "new";
+      else if (line.startsWith("deleted file")) file.tag = "deleted";
+      else if (line.startsWith("rename from ")) file.tag = "renamed";
+      else if (line.startsWith("Binary files")) file.rows.push({ type: "note", text: "Binary file" });
+      else if (line.startsWith("@@")) {
+        const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/.exec(line);
+        if (m) { oldN = +m[1]; newN = +m[2]; }
+        file.rows.push({ type: "hunk", text: line });
+      } else if (line.startsWith("+++ ") || line.startsWith("--- ") || line.startsWith("index ") || line.startsWith("similarity") || line.startsWith("rename to") || line.startsWith("old mode") || line.startsWith("new mode")) {
+      } else if (line.startsWith("+")) { file.rows.push({ type: "add", n: [null, newN++], text: line.slice(1) }); file.add++; }
+      else if (line.startsWith("-")) { file.rows.push({ type: "del", n: [oldN++, null], text: line.slice(1) }); file.del++; }
+      else if (line.startsWith(" ")) file.rows.push({ type: "ctx", n: [oldN++, newN++], text: line.slice(1) });
+      else if (line.startsWith("\\")) file.rows.push({ type: "note", text: line });
+    }
+    return files;
+  }
+
+  function renderDiff(patch, truncated, untracked = []) {
+    const box = $("diff");
+    box.replaceChildren();
+    // Files git doesn't track yet are in no diff: listed by name.
+    const files = parsePatch(patch).concat(untracked.map((path) => ({ path, from: null, tag: "untracked", rows: [{ type: "note", text: "Not tracked by git yet, so not in the diff." }], add: 0, del: 0 })));
+    if (files.length === 0) { box.append(el("div", { class: "empty", text: "No changes to show." })); return; }
+    for (const f of files) {
+      const rows = f.rows.map((r) => r.type === "hunk"
+        ? el("tr", { class: "hunk" }, el("td", { colspan: "3", text: r.text }))
+        : r.type === "note"
+          ? el("tr", {}, el("td", { colspan: "3", class: "note", text: r.text }))
+          : el("tr", { class: r.type }, el("td", { class: "n", text: r.n[0] ?? "" }), el("td", { class: "n", text: r.n[1] ?? "" }), el("td", { class: "code", text: (r.type === "add" ? "+ " : r.type === "del" ? "- " : "  ") + r.text })));
+      // Big files start folded; the rest open.
+      const details = el("details", { class: "file" },
+        el("summary", {},
+          el("span", { class: "path", text: f.from && f.from !== f.path ? `${f.from} → ${f.path}` : f.path }),
+          f.tag ? el("span", { class: "tag", text: f.tag }) : null,
+          f.tag === "untracked" ? null : el("span", { class: "plus", text: `+${f.add}` }),
+          f.tag === "untracked" ? null : el("span", { class: "minus", text: `−${f.del}` })),
+        el("table", {}, el("tbody", {}, ...rows)));
+      details.open = f.rows.length < 400;
+      box.append(details);
+    }
+    if (truncated) box.append(el("div", { class: "note", text: "The diff is long: only its first part is shown." }));
+  }
+
+  function renderList() {
+    const list = $("list");
+    list.replaceChildren();
+    const viewing = (key) => people.filter((p) => !p.me && p.value && p.value.viewing === key).map((p) => p.name);
+    const tag = (key) => viewing(key).map((name) => el("span", { class: "who", text: name }));
+    if (status?.files.length) {
+      const untracked = status.files.filter((f) => f.code === "??").length;
+      const changed = status.files.length - untracked;
+      const parts = [changed && `${changed} changed`, untracked && `${untracked} untracked`].filter(Boolean).join(", ");
+      list.append(el("button", { class: `item${selected === "working" ? " on" : ""}`, onclick: () => select("working") },
+        el("span", { class: "subject", text: "Working tree" }),
+        el("span", { class: "meta" }, el("span", { text: parts }), ...tag("working"))));
+    }
+    for (const c of commits) {
+      list.append(el("button", { class: `item${selected === c.hash ? " on" : ""}`, onclick: () => select(c.hash), title: c.subject },
+        el("span", { class: "subject", text: c.subject }),
+        el("span", { class: "meta" }, el("span", { class: "hash", text: c.short }), el("span", { text: `${c.author} · ${ago(c.date)}` }),
+          c.added ? el("span", { class: "plus", text: `+${c.added}` }) : null, c.removed ? el("span", { class: "minus", text: `−${c.removed}` }) : null, ...tag(c.hash))));
+    }
+    if (more) list.append(el("div", { class: "more" }, el("button", { text: "Load more", onclick: () => load(commits.length) })));
+    if (!commits.length && !(status?.files.length)) list.append(el("div", { class: "empty", text: "No commits yet." }));
+  }
+
+  const fail = (where, e) => { set(where, el("div", { class: "error", text: String(e?.message || e) })); };
+
+  // `open`: show the diff (a narrow screen switches from the list to it); the first pick on load only marks it.
+  async function select(key, open = true) {
+    selected = key;
+    pi.presence.set({ viewing: key });
+    renderList();
+    if (open) $("app").classList.add("reading");
+    const head = $("head");
+    const back = el("button", { class: "back", text: "‹ History", onclick: () => $("app").classList.remove("reading") });
+    set(head, back, el("div", { class: "meta", text: "Loading…" }));
+    $("diff").replaceChildren();
+    try {
+      if (key === "working") {
+        const s = await pi.git("status");
+        if (selected !== key) return;
+        const untracked = s.files.filter((f) => f.code === "??").map((f) => f.path);
+        set(head, back, el("h2", { text: "Working tree" }), el("div", { class: "meta", text: `${s.branch} · uncommitted changes` }));
+        renderDiff(s.patch, s.truncated, untracked);
+      } else {
+        const c = await pi.git("show", { hash: key });
+        if (selected !== key) return;
+        const [subject, ...rest] = c.message.split("\n");
+        set(head, back, el("h2", { text: subject }), rest.join("\n").trim() ? el("p", { class: "body", text: rest.join("\n").trim() }) : null,
+          el("div", { class: "meta" }, el("span", { class: "hash", text: c.hash.slice(0, 10) }), ` · ${c.author} · ${new Date(c.date).toLocaleString()}`));
+        renderDiff(c.patch, c.truncated);
+      }
+    } catch (e) { fail($("diff"), e); set(head, back); }
+  }
+
+  async function load(skip = 0) {
+    try {
+      const page = await pi.git("log", { skip, limit: 50 });
+      commits = skip ? commits.concat(page.commits) : page.commits;
+      more = page.more;
+      if (!skip) $("branch").textContent = page.branch || "(no branch)";
+      renderList();
+    } catch (e) { fail($("list"), e); }
+  }
+
+  async function refresh() {
+    try {
+      status = await pi.git("status");
+      $("track").textContent = (status.branch.split("...")[1] || "").replace(/^\S+\s*/, "") || "";
+    } catch { status = null; }
+    await load(0);
+    const first = status?.files.length ? "working" : commits[0]?.hash;
+    if (!selected && first) select(first, false);
+  }
+
+  $("refresh").onclick = () => { refresh(); if (selected) select(selected, $("app").classList.contains("reading")); };
+  pi.presence.watch((list) => { people = list; renderList(); });
+  refresh();
+</script>
+</html>

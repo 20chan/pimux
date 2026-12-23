@@ -8,6 +8,8 @@ namespace Aggregator;
 public record struct Widget(string id, string hostId, string scope, string name, string? title, string? description,
     int latest, DateTime createdAt, DateTime updatedAt, DateTime? removedAt) {
   public const string GLOBAL = "global";
+  // The plugin's own widgets (its `widgets` folder): listed in every session of the host, like global ones.
+  public const string BUILTIN = "builtin";
   public const int MAX_HTML_BYTES = 2 * 1024 * 1024;
 
   record Meta(string scope, string name, string? title, string? description);

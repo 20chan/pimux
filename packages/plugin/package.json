@@ -14,7 +14,8 @@
   },
   "files": [
     "dist",
-    "skills"
+    "skills",
+    "widgets"
   ],
   "scripts": {
     "build": "rolldown -c rolldown.config.js",

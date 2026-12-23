@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { type FSWatcher, watch } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * HTML widgets are files the agents write with their usual tools: `<dir>/<name>/widget.html`, with an optional
@@ -30,6 +31,12 @@ export interface WidgetScope {
 export const globalWidgets = (agentDir: string): WidgetScope => ({
   scope: GLOBAL,
   dir: join(agentDir, 'widgets'),
+});
+
+/** The widgets that come with the plugin (its `widgets` folder, beside `src` and `dist`): every session lists them. */
+export const builtinWidgets = (): WidgetScope => ({
+  scope: 'builtin',
+  dir: fileURLToPath(new URL('../widgets', import.meta.url)),
 });
 
 export const projectWidgets = (cwd: string): WidgetScope => ({

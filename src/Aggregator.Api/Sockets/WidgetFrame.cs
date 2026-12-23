@@ -6,7 +6,7 @@ namespace Aggregator.Sockets;
 // A widget version as its frame loads it: the stored HTML after the bridge script, under a policy that sandboxes it
 // without `allow-same-origin`, so it runs in an origin of its own and reaches none of pimux's login, storage or API (a
 // request it makes carries no cookie). The address is a sealed, expiring token: the frame needs no sign-in of its own.
-// The bridge gives the widget `pi.state`, `pi.send` and `pi.presence`, and runs the agent's `widget_run` code; the page
+// The bridge gives the widget `pi.state`, `pi.send`, `pi.presence` and `pi.git`, and runs the agent's `widget_run` code; the page
 // relays all of it (`WidgetFrame.tsx`).
 public static partial class WidgetFrame {
   static readonly TimeSpan TTL = TimeSpan.FromMinutes(10);
@@ -46,8 +46,9 @@ public static partial class WidgetFrame {
   private static partial Regex Doctype();
 
   // Messages are {channel: "pimux-widget", kind, ...}. To the page: ready, change {id, ops}, send {id, json},
-  // error {text}, height {px}, presence-set {json}, answer {id, ok, json | error}. From the page: state {value,
-  // revision}, changed {id, ok, revision | error}, sent {id, ok, error}, presence {people}, run {id, code}.
+  // error {text}, height {px}, presence-set {json}, answer {id, ok, json | error}, git {id, op, args}. From the page: state {value,
+  // revision}, changed {id, ok, revision | error}, sent {id, ok, error}, presence {people}, run {id, code}, git-result
+  // {id, ok, data | error}.
   // A change is shown at once; the ops still unanswered are applied again on top of every state the page sends, so the
   // frame never shows its own change undone and redone (ops are idempotent, so a state that holds them is unchanged).
   const string BRIDGE = """
@@ -153,6 +154,13 @@ public static partial class WidgetFrame {
     sends.set(id, { resolve, reject });
     post({ kind: "send", id, json });
   });
+  // Read-only git in the session's folder (log, show, status), answered by the session's machine.
+  const gits = new Map();
+  const git = (op, args) => new Promise((resolve, reject) => {
+    const id = nextId();
+    gits.set(id, { resolve, reject });
+    post({ kind: "git", id, op: String(op), args: args === undefined ? {} : args });
+  });
   addEventListener("message", (event) => {
     if (event.source !== parent) return;
     const m = event.data;
@@ -177,13 +185,18 @@ public static partial class WidgetFrame {
       for (const w of [...presenceWatchers]) { try { w(people); } catch (e) { console.error(e); } }
     }
     if (m.kind === "run" && typeof m.id === "string" && typeof m.code === "string") run(m.id, m.code);
+    if (m.kind === "git-result" && gits.has(m.id)) {
+      const { resolve, reject } = gits.get(m.id);
+      gits.delete(m.id);
+      if (m.ok) resolve(m.data); else reject(new Error(String(m.error)));
+    }
     if (m.kind === "sent" && sends.has(m.id)) {
       const { resolve, reject } = sends.get(m.id);
       sends.delete(m.id);
       if (m.ok) resolve(); else reject(new Error(String(m.error)));
     }
   });
-  Object.defineProperty(globalThis, "pi", { value: Object.freeze({ state, send, presence }), enumerable: false });
+  Object.defineProperty(globalThis, "pi", { value: Object.freeze({ state, send, presence, git }), enumerable: false });
   let height = 0;
   const measure = () => {
     const px = Math.ceil(document.documentElement.scrollHeight);

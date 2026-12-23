@@ -70,3 +70,10 @@ export const reportWidgetErrors = (
     method: 'POST',
     body,
   });
+
+/** A widget's `pi.git`: read-only git in the session's folder, run on its machine. */
+export const widgetGit = (
+  base: string,
+  op: string,
+  args: Record<string, unknown>,
+) => api<unknown>(`${base}/git`, { method: 'POST', body: { op, args } });

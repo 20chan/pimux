@@ -1968,6 +1968,65 @@ try {
   );
 
   await step(
+    "built-in widgets: the plugin's Git widget is in every session, and pi.git reads the session's repository",
+    async () => {
+      const { execFileSync } = await import('node:child_process');
+      const { writeFile } = await import('node:fs/promises');
+      type W = { id: string; name: string; scope: string };
+      const builtin = await waitFor(
+        'the built-in Git widget',
+        async () =>
+          (await web.req<W[]>('GET', `${firstBase()}/widgets`)).find(
+            (w) => w.name === 'git' && w.scope === 'builtin',
+          ),
+        30_000,
+      );
+      assert.ok(builtin);
+      await assert.rejects(
+        web.req('POST', `${firstBase()}/git`, { op: 'log', args: {} }),
+        /not a git repository/,
+      );
+      await assert.rejects(
+        web.req('POST', `${firstBase()}/git`, { op: 'push', args: {} }),
+        /400/,
+      );
+
+      const cwd = dirs?.cwd as string;
+      const sh = (...args: string[]) =>
+        execFileSync('git', ['-C', cwd, ...args], { stdio: 'pipe' });
+      sh('init', '-q', '-b', 'main');
+      sh('config', 'user.name', 'e2e');
+      sh('config', 'user.email', 'e2e@example.com');
+      await writeFile(join(cwd, 'notes.md'), 'hello\n');
+      sh('add', 'notes.md');
+      sh('commit', '-q', '-m', 'add notes');
+      await writeFile(join(cwd, 'notes.md'), 'hello\nworld\n');
+
+      const log = await web.req<{
+        branch: string;
+        commits: { hash: string; subject: string }[];
+      }>('POST', `${firstBase()}/git`, { op: 'log', args: { limit: 10 } });
+      assert.equal(log.branch, 'main');
+      assert.equal(log.commits[0].subject, 'add notes');
+      const shown = await web.req<{ patch: string }>(
+        'POST',
+        `${firstBase()}/git`,
+        {
+          op: 'show',
+          args: { hash: log.commits[0].hash },
+        },
+      );
+      assert.match(shown.patch, /\+hello/);
+      const status = await web.req<{
+        files: { path: string }[];
+        patch: string;
+      }>('POST', `${firstBase()}/git`, { op: 'status', args: {} });
+      assert.ok(status.files.some((f) => f.path === 'notes.md'));
+      assert.match(status.patch, /\+world/);
+    },
+  );
+
+  await step(
     'agent to agent: a pi starts and prompts a session on a machine that allows agents, and gets its reply',
     async () => {
       const prompt = (text: string) =>

@@ -3,7 +3,7 @@ export interface WidgetSummary {
   /** Its folder's name. */
   name: string;
   /** `~/.pi/agent/widgets`, or the session's project's `.pi/widgets`. */
-  scope: 'global' | 'project';
+  scope: 'global' | 'project' | 'builtin';
   title: string | null;
   description: string | null;
   latest: number;

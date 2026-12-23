@@ -18,9 +18,15 @@ import {
   saveConfig,
 } from './config.ts';
 import { Connection, type ConnectionStatus } from './connection.ts';
+import { git } from './git.ts';
 import { Mirror } from './mirror.ts';
 import { registerWidgetTools } from './widget-tools.ts';
-import { globalWidgets, projectWidgets, WidgetSync } from './widgets.ts';
+import {
+  builtinWidgets,
+  globalWidgets,
+  projectWidgets,
+  WidgetSync,
+} from './widgets.ts';
 
 const TICK_MS = 1000;
 
@@ -54,7 +60,7 @@ class Runtime {
     });
     this.mirror = new Mirror(pi, ctx, (m) => this.connection.send(m));
     this.widgets = new WidgetSync(
-      [globalWidgets(agentDir()), projectWidgets(ctx.cwd)],
+      [globalWidgets(agentDir()), projectWidgets(ctx.cwd), builtinWidgets()],
       (method, params) => this.connection.call(method, params),
     );
     const sessionFile = ctx.sessionManager.getSessionFile();
@@ -154,7 +160,11 @@ class Runtime {
       ) {
         throw new Error('session is not running in this pi process');
       }
-      const data = await this.mirror.handle(message);
+      // Read-only git in this session's folder, for widgets.
+      const data =
+        message.type === 'git'
+          ? await git(this.ctx.cwd, message.op, message.args)
+          : await this.mirror.handle(message);
       this.connection.send({
         type: 'result',
         reqId: message.reqId,

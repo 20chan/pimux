@@ -8,6 +8,7 @@ import {
   reportWidgetErrors,
   reportWidgetFrame,
   sendPrompt,
+  widgetGit,
 } from '#/lib/api';
 import type { WidgetDetail } from '#/lib/dtos';
 import {
@@ -201,6 +202,22 @@ export function WidgetFrame({
       case 'presence-set':
         presenceValue.current = message.json;
         void report();
+        return;
+      case 'git':
+        try {
+          if (!sessionBase) {
+            throw new Error('the widget is not shown in a session');
+          }
+          const data = await widgetGit(sessionBase, message.op, message.args);
+          post({ kind: 'git-result', id: message.id, ok: true, data });
+        } catch (error) {
+          post({
+            kind: 'git-result',
+            id: message.id,
+            ok: false,
+            error: (error as Error).message,
+          });
+        }
         return;
       case 'answer':
         void answerWidgetRun(hostId, widget.id, frameId, {

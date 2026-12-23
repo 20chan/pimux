@@ -2,6 +2,7 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import { agentDir } from './config.ts';
 import {
+  builtinWidgets,
   globalWidgets,
   projectWidgets,
   readWidget,
@@ -41,7 +42,15 @@ async function locate(
   if (scope === 'global') {
     return global;
   }
-  return (await readWidget(project.dir, name)) ? project : global;
+  if (await readWidget(project.dir, name)) {
+    return project;
+  }
+  // The plugin's own widgets, when the agent has none of that name.
+  const builtin = builtinWidgets();
+  return !(await readWidget(global.dir, name)) &&
+    (await readWidget(builtin.dir, name))
+    ? builtin
+    : global;
 }
 
 const text = (value: string) => [{ type: 'text' as const, text: value }];

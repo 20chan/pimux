@@ -305,6 +305,9 @@ A widget is an HTML file the agent writes with its normal tools; the plugin uplo
   version's HTML. Deleting a widget's folder hides it; writing the folder again brings it back.
 - **Where else:** pinned widgets stay loaded while other tabs show; machines → widgets lists every
   widget of a machine.
+- **Built in:** the plugin brings widgets of its own, listed in every session: **Git** (the project's
+  history, each commit's diff, and the uncommitted changes). Widgets read the project's git with
+  `pi.git` (read-only: log, show, status), run on the session's machine for people who can prompt it.
 - **Wide widgets:** drag the pane beside a session wider (up to about two thirds of the window), or
   open a widget on a page of its own with ⤢ on its bar (`/s/<host>/<session>/w/<widget>`), as wide
   as the window, with `pi.send` still going to its session.

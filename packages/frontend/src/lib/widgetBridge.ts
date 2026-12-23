@@ -8,6 +8,10 @@ export const SEND_MAX = 64 * 1024;
 const ID_MAX = 64;
 const OPS_MAX = 200;
 const PRESENCE_MAX = 4096;
+const GIT_ARGS_MAX = 1024;
+/** What a widget's `pi.git` may ask the machine: read-only. */
+export const GIT_OPS = ['log', 'show', 'status'] as const;
+export type GitOp = (typeof GIT_OPS)[number];
 const ANSWER_MAX = 1024 * 1024;
 
 export type BridgeMessage =
@@ -17,6 +21,7 @@ export type BridgeMessage =
   | { kind: 'change'; id: string; ops: unknown[] }
   | { kind: 'send'; id: string; json: string }
   | { kind: 'presence-set'; json: string }
+  | { kind: 'git'; id: string; op: GitOp; args: Record<string, unknown> }
   | { kind: 'answer'; id: string; ok: true; json?: string }
   | { kind: 'answer'; id: string; ok: false; error: string };
 
@@ -56,6 +61,20 @@ export function bridgeMessage(data: unknown): BridgeMessage | undefined {
         m.json !== '' &&
         m.json.length <= SEND_MAX
         ? { kind: 'send', id: m.id, json: m.json }
+        : undefined;
+    case 'git':
+      return isId(m.id) &&
+        GIT_OPS.includes(m.op as GitOp) &&
+        typeof m.args === 'object' &&
+        m.args !== null &&
+        !Array.isArray(m.args) &&
+        JSON.stringify(m.args).length <= GIT_ARGS_MAX
+        ? {
+            kind: 'git',
+            id: m.id,
+            op: m.op as GitOp,
+            args: m.args as Record<string, unknown>,
+          }
         : undefined;
     case 'presence-set':
       return typeof m.json === 'string' && m.json.length <= PRESENCE_MAX

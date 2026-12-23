@@ -98,6 +98,18 @@ One entry per open frame (one person in two tabs is two); `me` marks this frame,
 front. Use the live value for what a person is doing now (a cursor, the row they edit); use
 `pi.state` for anything that should last.
 
+### `pi.git(op, args)`: the project's git, read-only
+
+```js
+const { branch, commits, more } = await pi.git('log', { skip: 0, limit: 50 }); // commits: hash, short, author, date, subject, files, added, removed
+const commit = await pi.git('show', { hash }); // hash, author, date, message, patch (unified diff), truncated
+const tree = await pi.git('status'); // branch, files [{ code, path }] (porcelain codes, "??" untracked), patch (uncommitted vs HEAD), truncated
+```
+
+It runs in the folder of the session the widget is shown in, on its machine (through the session's pi, or the
+host daemon when that pi isn't running), for people with drive access. Patches stop at about 400 KB (`truncated`).
+pimux ships a **Git** widget built on it (history and diffs) in every session: don't write another unless asked.
+
 ## See it from your side
 
 - `widget_frames({ name })` lists the open frames, as `pi.presence.people` does.

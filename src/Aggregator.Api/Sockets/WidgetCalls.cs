@@ -104,10 +104,10 @@ public static partial class WidgetCalls {
   // "global", or a project's absolute folder.
   static string Scope(JsonElement args) {
     var scope = Str(args, "scope");
-    if (scope == Widget.GLOBAL || (scope is { Length: > 0 and <= 4096 } && (scope.StartsWith('/') || Path.IsPathRooted(scope)))) {
+    if (scope is Widget.GLOBAL or Widget.BUILTIN || (scope is { Length: > 0 and <= 4096 } && (scope.StartsWith('/') || Path.IsPathRooted(scope)))) {
       return scope;
     }
-    throw new HttpError(400, "scope is \"global\" or a project's absolute folder");
+    throw new HttpError(400, "scope is \"global\", \"builtin\" or a project's absolute folder");
   }
 
   static string? Str(JsonElement args, string key) =>

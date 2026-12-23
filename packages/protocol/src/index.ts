@@ -183,6 +183,19 @@ export type ServerMessage =
   | { type: 'setThinking'; reqId: string; sessionId: string; level: string }
   | { type: 'listModels'; reqId: string; sessionId: string }
   | { type: 'readFile'; reqId: string; sessionId: string; path: string }
+  /**
+   * Read-only git in the session's folder, for widgets (`pi.git`): `log` (history, paged), `show` (one commit with its
+   * patch), `status` (the working tree and its uncommitted diff). To a session's pi with `sessionId` (its own folder),
+   * or to the host daemon with `cwd` when that pi isn't running.
+   */
+  | {
+      type: 'git';
+      reqId: string;
+      sessionId?: string;
+      cwd?: string;
+      op: GitOp;
+      args: Record<string, unknown>;
+    }
   // host daemon (M5)
   | { type: 'listResumable'; reqId: string }
   /** Result data: `ImportedSession`, one page of entries from index `start` (default 0). */
@@ -270,3 +283,5 @@ export const MAYBE_OPEN = 'may have this session open';
 
 export const MAX_FRAME_BYTES = 32 * 1024 * 1024;
 export const MAX_READ_FILE_BYTES = 20 * 1024 * 1024;
+
+export type GitOp = 'log' | 'show' | 'status';
