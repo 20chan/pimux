@@ -5,6 +5,7 @@ import { FileText, Folder, Paperclip, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   abortSession,
+  type CommandCompletion,
   compactSession,
   completeCommands,
   completeFiles,
@@ -435,7 +436,7 @@ function useCompletion(
   const wanted = Boolean(at) && key !== dismissed && query === at?.query;
   const found = useQuery({
     queryKey: ['complete', base, at?.kind, query],
-    queryFn: (): Promise<unknown[]> =>
+    queryFn: (): Promise<unknown> =>
       at?.kind === 'file'
         ? completeFiles(base, query ?? '')
         : completeCommands(base, query ?? ''),
@@ -460,11 +461,8 @@ function useCompletion(
         })
       : [
           ...WEB_COMMANDS.filter((c) => c.name.startsWith(at.query)),
-          ...((fresh ?? []) as {
-            name: string;
-            description?: string;
-            source: string;
-          }[]),
+          ...((fresh as { commands?: CommandCompletion[] } | undefined)
+            ?.commands ?? []),
         ].map((c) => ({
           key: `${c.source}:${c.name}`,
           value: c.name,
@@ -478,6 +476,10 @@ function useCompletion(
     at: at as Completion | undefined,
     open,
     pending: Boolean(at) && key !== dismissed && fresh === undefined,
+    note:
+      at?.kind === 'command'
+        ? ((fresh as { note?: string | null } | undefined)?.note ?? null)
+        : null,
     items,
     index: Math.min(index, Math.max(0, items.length - 1)),
     move: (by: number) =>
@@ -547,6 +549,11 @@ function CompletionList({
           )}
         </div>
       ))}
+      {completion.note && (
+        <div className="px-2 py-1 text-xs text-muted border-t border-muted/30">
+          {completion.note}
+        </div>
+      )}
     </div>
   );
 }

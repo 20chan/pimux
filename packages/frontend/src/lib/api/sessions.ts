@@ -77,8 +77,9 @@ export const completeFiles = (base: string, q: string) =>
     `${base}/complete?kind=file&q=${encodeURIComponent(q)}`,
   );
 
+/** `note`: why pi's own commands are missing (its pi runs an older plugin, or isn't running). */
 export const completeCommands = (base: string, q: string) =>
-  api<CommandCompletion[]>(
+  api<{ commands: CommandCompletion[]; note: string | null }>(
     `${base}/complete?kind=command&q=${encodeURIComponent(q)}`,
   );
 

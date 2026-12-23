@@ -19,7 +19,7 @@ import {
   type UiRequest,
   type UiResponse,
 } from '@pi-aggregator/protocol';
-import { completeFiles } from './complete.ts';
+import { completeCommands, completeFiles } from './complete.ts';
 import { agentDir, loadConfig } from './config.ts';
 import { Connection } from './connection.ts';
 import { git } from './git.ts';
@@ -234,14 +234,23 @@ class HostDaemon {
           throw new Error('cwd is an absolute folder');
         }
         return await git(message.cwd, message.op, message.args);
-      // Files only: commands are what a running pi has loaded.
-      case 'complete':
+      // Files in the folder the server names; commands from a session this daemon runs, asked of pi itself (its RPC
+      // lists them, whatever plugin version runs inside it).
+      case 'complete': {
+        if (message.kind === 'command') {
+          if (!message.sessionId) {
+            return [];
+          }
+          const listed = await this.find(message.sessionId).rpc.request<{
+            commands: { name: string; description?: string; source: string }[];
+          }>({ type: 'get_commands' });
+          return completeCommands(listed.commands ?? [], message.query);
+        }
         if (!message.cwd || !isAbsolute(message.cwd)) {
           throw new Error('cwd is an absolute folder');
         }
-        return message.kind === 'file'
-          ? await completeFiles(message.cwd, message.query)
-          : [];
+        return await completeFiles(message.cwd, message.query);
+      }
       case 'packages':
         return await this.packages(message.op, message.source);
       case 'readSession':

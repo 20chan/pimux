@@ -308,8 +308,9 @@ public class SessionController: Controller {
     return NoContent();
   }
 
-  // The composer's completions: `file` (paths for `@`) or `command` (pi's commands for `/`). The session's pi answers;
-  // the host daemon answers files when that pi isn't running or predates completions (commands: none then).
+  // The composer's completions: `file` (paths for `@`) or `command` (pi's commands for `/`, as { commands, note }). The
+  // session's pi answers; for a pi with an older plugin the host daemon answers files, and commands when it runs that
+  // session (pi's own RPC lists them); otherwise `note` says why there are none.
   [HttpGet("hosts/{hostId}/sessions/{sessionId}/complete")]
   public async Task<IActionResult> Complete(string hostId, string sessionId, [FromQuery] string kind, [FromQuery] string? q) {
     var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
@@ -317,26 +318,51 @@ public class SessionController: Controller {
       return BadRequest(new { error = "kind is file or command" });
     }
     var query = (q ?? "")[..Math.Min((q ?? "").Length, 300)];
-    var message = new JsonObject { ["type"] = "complete", ["kind"] = kind, ["query"] = query };
-    if (HostHub.Get(host.userId, session.id) is { readOnly: false } live) {
+    JsonObject Message() => new() { ["type"] = "complete", ["kind"] = kind, ["query"] = query };
+    static bool Old(HttpError e) => e.Message.StartsWith("unsupported command") || e.Message.Contains("predates");
+    var live = HostHub.Get(host.userId, session.id) is { readOnly: false } l ? l : null;
+    if (live != null) {
       try {
+        var message = Message();
         message["sessionId"] = session.id;
-        return Content((await live.connection.Request(message, TimeSpan.FromSeconds(15))).GetRawText(), "application/json");
-      } catch (HttpError e) when (e.Message.StartsWith("unsupported command")) {
-        message.Remove("sessionId");
-        message.Remove("reqId");
+        var result = await live.connection.Request(message, TimeSpan.FromSeconds(15));
+        return kind == "file" ? Content(result.GetRawText(), "application/json") : Commands(result, null);
+      } catch (HttpError e) when (Old(e)) {
+        // an older plugin in that pi: the daemon below
       }
     }
-    if (kind == "command" || HostHub.Daemon(host.id) is not { } daemon) {
-      return Content("[]", "application/json");
+    var daemon = HostHub.Daemon(host.id);
+    if (kind == "file") {
+      if (daemon == null) {
+        return Content("[]", "application/json");
+      }
+      var message = Message();
+      message["cwd"] = session.cwd;
+      try {
+        return Content((await daemon.Request(message, TimeSpan.FromSeconds(15))).GetRawText(), "application/json");
+      } catch (HttpError e) when (Old(e)) {
+        return Content("[]", "application/json");
+      }
     }
-    message["cwd"] = session.cwd;
-    try {
-      return Content((await daemon.Request(message, TimeSpan.FromSeconds(15))).GetRawText(), "application/json");
-    } catch (HttpError e) when (e.Message.Contains("predates")) {
-      return Content("[]", "application/json");
+    if (live?.connection.managedBy != null && daemon != null) {
+      try {
+        var message = Message();
+        message["sessionId"] = session.id;
+        return Commands(await daemon.Request(message, TimeSpan.FromSeconds(15)), null);
+      } catch (HttpError) {
+        // an older daemon, or another one runs it
+      }
     }
+    return Commands(null, live == null
+      ? "pi isn't running for this session: its commands show once it runs (send a prompt to start it)"
+      : "this session's pi runs an older pimux plugin: /reload it to list its commands here");
   }
+
+  ContentResult Commands(JsonElement? commands, string? note) =>
+    Content(new JsonObject {
+      ["commands"] = commands is { ValueKind: JsonValueKind.Array } c ? JsonNode.Parse(c.GetRawText()) : new JsonArray(),
+      ["note"] = note,
+    }.ToJsonString(), "application/json");
 
   [HttpGet("hosts/{hostId}/sessions/{sessionId}/models")]
   public async Task<IActionResult> Models(string hostId, string sessionId) {

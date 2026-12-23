@@ -2086,10 +2086,11 @@ try {
         `${firstBase()}/complete?kind=file&q=note`,
       );
       assert.equal(files[0]?.path, 'notes.md');
-      const commands = await web.req<{ name: string; source: string }[]>(
-        'GET',
-        `${firstBase()}/complete?kind=command&q=pimux`,
-      );
+      const { commands, note } = await web.req<{
+        commands: { name: string; source: string }[];
+        note: string | null;
+      }>('GET', `${firstBase()}/complete?kind=command&q=pimux`);
+      assert.equal(note, null);
       assert.ok(
         commands.some((c) => c.name === 'pimux' && c.source === 'extension'),
         JSON.stringify(commands),
