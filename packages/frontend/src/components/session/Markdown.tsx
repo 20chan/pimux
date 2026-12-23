@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { linkParts } from '#/lib/utils/paths';
@@ -34,7 +34,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
             ) : (
               <>
                 {children}
-                {target && <span className="text-muted"> ({target})</span>}
+                {target && <CopyTarget target={target} />}
               </>
             );
           },
@@ -51,3 +51,54 @@ type Node = { type: string; value?: string; children?: Node[] };
 /** The link's text as written (its code spans included), to tell whether it already shows the target. */
 const textOf = (node: Node | undefined): string =>
   node?.value ?? node?.children?.map(textOf).join('') ?? '';
+
+/** A link's target that doesn't open here (a code path): a click copies it. */
+function CopyTarget({ target }: { target: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () =>
+    void copyText(target).then((ok) => {
+      setCopied(ok);
+      setTimeout(() => setCopied(false), 1200);
+    });
+  return (
+    <>
+      {' '}
+      {/* biome-ignore lint/a11y/useSemanticElements: a <button> is inline-block, so a long path would not wrap */}
+      <span
+        role="button"
+        tabIndex={0}
+        title="copy"
+        aria-label={`copy ${target}`}
+        className={`cursor-pointer hover:underline ${copied ? 'text-green' : 'text-muted'}`}
+        onClick={copy}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            copy();
+          }
+        }}
+      >
+        ({target})
+      </span>
+      {copied && <span className="text-green text-xs"> copied</span>}
+    </>
+  );
+}
+
+/** navigator.clipboard needs https or localhost; over plain http the old copy command still works. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  }
+}
