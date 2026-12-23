@@ -149,13 +149,54 @@ test('fzf: commands and held file results, with the positions it matched', async
     matchFiles(files, 'wcard', true).map((f) => f.item.path),
     ['src/widgets/card.ts'],
   );
+  // fzf: index.ts first (the "i" after the folder); widgets/card.ts matches too, below it.
+  const inSrc = matchFiles(files, 'src/i', true);
   assert.deepEqual(
-    matchFiles(files, 'src/i', true).map((f) => [
-      f.item.path,
-      [...f.positions],
-    ]),
-    [['src/index.ts', [0, 1, 2, 3, 4]]],
+    inSrc.map((f) => f.item.path),
+    ['src/index.ts', 'src/widgets/card.ts'],
+  );
+  assert.deepEqual(
+    [...inSrc[0].positions].sort((a, b) => a - b),
+    [0, 1, 2, 3, 4],
   );
   // Fresh results keep the machine's order and all of them.
   assert.equal(matchFiles(files, 'zzz', false).length, 3);
+});
+
+test('argument values match with fzf too', async () => {
+  const { matchValues } = await import('../src/lib/completion.ts');
+  const models = [
+    'anthropic/claude-opus-5-5',
+    'openai/gpt-x',
+    'claude-bridge/claude-opus-5-5',
+  ];
+  assert.deepEqual(
+    matchValues(models, 'cbop', (m) => m).map((m) => m.item),
+    ['claude-bridge/claude-opus-5-5'],
+  );
+  assert.deepEqual(
+    matchValues(['off', 'low', 'high'], '', (l) => l).map((m) => m.item),
+    ['off', 'low', 'high'],
+  );
+  assert.deepEqual(
+    matchValues(['off', 'low', 'medium', 'high'], 'hi', (l) => l).map(
+      (m) => m.item,
+    ),
+    ['high'],
+  );
+});
+
+test('in a folder, fzf on what follows it, the folder itself stressed', async () => {
+  const { matchFiles } = await import('../src/lib/completion.ts');
+  const files = [
+    { path: 'src/widgets/card.ts' },
+    { path: 'src/index.ts' },
+    { path: 'README.md' },
+  ];
+  const found = matchFiles(files, 'src/dx', true);
+  assert.deepEqual(
+    found.map((f) => f.item.path),
+    ['src/index.ts'],
+  );
+  assert.ok([0, 1, 2, 3].every((i) => found[0].positions.has(i)));
 });

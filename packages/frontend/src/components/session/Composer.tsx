@@ -23,6 +23,7 @@ import {
   completionAt,
   filterCommands,
   matchFiles,
+  matchValues,
   slashAction,
   WEB_COMMANDS,
 } from '#/lib/completion';
@@ -507,7 +508,10 @@ function useCompletion(
   const options = useQuery({
     queryKey: ['models', base],
     queryFn: () => fetchModels(base),
-    enabled: active && at?.kind === 'argument',
+    // Also from the moment the command's name is typed: the list is there with the space.
+    enabled:
+      (active && at?.kind === 'argument') ||
+      (usable && /^\/(model|thinking)\b/.test(text)),
     staleTime: 60_000,
   });
 
@@ -585,33 +589,36 @@ function useCompletion(
   };
 }
 
-/** /model's models or /thinking's levels matching what is typed (anywhere in the id; the current one marked). */
+/** /model's models or /thinking's levels matching what is typed, as fzf ranks them (the model by its id). */
 function argumentItems(
   command: 'model' | 'thinking',
   query: string,
   data: Awaited<ReturnType<typeof fetchModels>> | undefined,
 ): CompletionItem[] {
-  const q = query.toLowerCase();
   if (!data) {
     return [];
   }
   return command === 'model'
-    ? data.models
-        .filter(
-          (m) =>
-            m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q),
-        )
-        .map((m) => ({
+    ? matchValues(data.models, query, (m) => m.id).map(
+        ({ item: m, positions }) => ({
           key: m.id,
           value: m.id,
           dir: false,
           label: m.id,
+          labelMarks: positions,
           detail: m.name !== m.id ? m.name : undefined,
           tag: m.reasoning ? 'thinking' : undefined,
-        }))
-    : data.thinkingLevels
-        .filter((l) => l.toLowerCase().includes(q))
-        .map((l) => ({ key: l, value: l, dir: false, label: l }));
+        }),
+      )
+    : matchValues(data.thinkingLevels, query, (l) => l).map(
+        ({ item: l, positions }) => ({
+          key: l,
+          value: l,
+          dir: false,
+          label: l,
+          labelMarks: positions,
+        }),
+      );
 }
 
 function CompletionList({

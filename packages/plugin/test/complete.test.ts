@@ -31,6 +31,15 @@ test('file completion: fuzzy over the folder, and a folder lists its entries, fo
       (await completeFiles(dir, 'src/in')).map((s) => s.path),
       ['src/index.ts'],
     );
+    // fzf inside the folder: not only names starting with it.
+    assert.deepEqual(
+      (await completeFiles(dir, 'src/dx')).map((s) => s.path),
+      ['src/index.ts'],
+    );
+    assert.deepEqual(
+      (await completeFiles(dir, 'src/wdg')).map((s) => s.path),
+      ['src/widgets/'],
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

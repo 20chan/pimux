@@ -107,8 +107,8 @@ const indexOf = (paths: string[]) => {
 };
 
 /**
- * Paths for `@`: a query with "/" lists that folder's entries starting with the rest (folders first); otherwise fzf over
- * every path, as fzf ranks them.
+ * Paths for `@`, ranked by fzf: a query with "/" searches that folder's own entries for what follows it; otherwise
+ * every path.
  */
 export async function completeFiles(
   cwd: string,
@@ -117,22 +117,31 @@ export async function completeFiles(
   const paths = await entries(cwd);
   const slash = query.lastIndexOf('/');
   if (slash >= 0) {
+    // A folder: its own entries, ranked by fzf on what follows its "/" (none typed yet: folders first, by name).
     const dir = query.slice(0, slash + 1);
-    const rest = query.slice(slash + 1).toLowerCase();
-    return paths
-      .filter((p) => p.startsWith(dir) && p !== dir)
-      .map((p) => ({ p, tail: p.slice(dir.length) }))
+    const rest = query.slice(slash + 1);
+    const children = paths
       .filter(
-        ({ tail }) =>
-          /^[^/]+\/?$/.test(tail) && tail.toLowerCase().startsWith(rest),
+        (p) =>
+          p.startsWith(dir) &&
+          p !== dir &&
+          /^[^/]+\/?$/.test(p.slice(dir.length)),
       )
       .sort(
         (a, b) =>
-          Number(b.tail.endsWith('/')) - Number(a.tail.endsWith('/')) ||
-          a.tail.localeCompare(b.tail),
-      )
-      .slice(0, LIMIT)
-      .map(({ p }) => ({ path: p, dir: p.endsWith('/') }));
+          Number(b.endsWith('/')) - Number(a.endsWith('/')) ||
+          a.localeCompare(b),
+      );
+    const ranked = rest
+      ? new Fzf(children, {
+          selector: (p: string) => p.slice(dir.length),
+          limit: LIMIT,
+          tiebreakers: [shorter],
+        })
+          .find(rest)
+          .map(({ item }: { item: string }) => item)
+      : children.slice(0, LIMIT);
+    return ranked.map((p: string) => ({ path: p, dir: p.endsWith('/') }));
   }
   return indexOf(paths)
     .find(query)

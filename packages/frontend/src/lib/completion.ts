@@ -189,8 +189,8 @@ export function filterCommands<T extends { name: string }>(
 }
 
 /**
- * File results with the positions matched in their paths. A folder query ("src/wi") is a prefix of the path; otherwise
- * fzf, as the machine ranked them. `narrow`: drop the ones that no longer match (an older answer shown while the next
+ * File results with the positions fzf matched in their paths: in a folder query ("src/wi") on what follows the folder,
+ * otherwise on the whole path. `narrow`: drop the ones that no longer match (an older answer shown while the next
  * loads); else keep all, in the machine's order.
  */
 export function matchFiles<T extends { path: string }>(
@@ -200,17 +200,34 @@ export function matchFiles<T extends { path: string }>(
 ): Matched<T>[] {
   const slash = query.lastIndexOf('/');
   if (slash >= 0) {
+    // A folder: fzf on what follows its "/", over each entry's part after the folder (the folder itself stressed).
     const dir = query.slice(0, slash + 1);
-    const rest = query.slice(slash + 1).toLowerCase();
-    const prefix = new Set(Array.from({ length: query.length }, (_, i) => i));
-    return files
-      .filter(
-        (f) =>
-          !narrow ||
-          (f.path.startsWith(dir) &&
-            f.path.slice(dir.length).toLowerCase().startsWith(rest)),
-      )
-      .map((item) => ({ item, positions: prefix }));
+    const rest = query.slice(slash + 1);
+    const inDir = files.filter((f) => f.path.startsWith(dir));
+    const folder = Array.from({ length: dir.length }, (_, i) => i);
+    const found = new Map(
+      new Fzf<{ path: string }[]>(inDir, {
+        selector: (f) => f.path.slice(dir.length),
+        tiebreakers: [byLengthAsc],
+      })
+        .find(rest)
+        .map(
+          ({ item, positions }) =>
+            [
+              item as T,
+              new Set([
+                ...folder,
+                ...[...positions].map((p) => p + dir.length),
+              ]),
+            ] as const,
+        ),
+    );
+    return narrow
+      ? [...found].map(([item, positions]) => ({ item, positions }))
+      : files.map((item) => ({
+          item,
+          positions: found.get(item) ?? new Set(folder),
+        }));
   }
   const found = new Map(
     new Fzf<{ path: string }[]>(files, {
@@ -223,4 +240,22 @@ export function matchFiles<T extends { path: string }>(
   return narrow
     ? [...found].map(([item, positions]) => ({ item, positions }))
     : files.map((item) => ({ item, positions: found.get(item) ?? new Set() }));
+}
+
+/** The values of a command argument (`/model`'s models, `/thinking`'s levels) matching what is typed, as fzf ranks them. */
+export function matchValues<T>(
+  values: T[],
+  query: string,
+  text: (v: T) => string,
+): Matched<T>[] {
+  const fzf = new Fzf<{ v: T; t: string }[]>(
+    values.map((v) => ({ v, t: text(v) })),
+    { selector: (x) => x.t, tiebreakers: [byLengthAsc] },
+  );
+  // No query: all, in their own order (fzf would sort an empty query by length).
+  return query
+    ? fzf
+        .find(query)
+        .map(({ item, positions }) => ({ item: item.v, positions }))
+    : values.map((item) => ({ item, positions: new Set<number>() }));
 }
