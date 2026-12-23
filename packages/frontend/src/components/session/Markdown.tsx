@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { linkParts } from '#/lib/utils/paths';
@@ -52,13 +53,15 @@ type Node = { type: string; value?: string; children?: Node[] };
 const textOf = (node: Node | undefined): string =>
   node?.value ?? node?.children?.map(textOf).join('') ?? '';
 
-/** A link's target that doesn't open here (a code path): a click copies it. */
+/** A link's target that doesn't open here (a code path): a click copies it, "copied" shows at the pointer. */
 function CopyTarget({ target }: { target: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () =>
+  const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
+  const copy = (at: { x: number; y: number }) =>
     void copyText(target).then((ok) => {
-      setCopied(ok);
-      setTimeout(() => setCopied(false), 1200);
+      if (ok) {
+        setTip(at);
+        setTimeout(() => setTip(null), 1200);
+      }
     });
   return (
     <>
@@ -69,18 +72,29 @@ function CopyTarget({ target }: { target: string }) {
         tabIndex={0}
         title="copy"
         aria-label={`copy ${target}`}
-        className={`cursor-pointer hover:underline ${copied ? 'text-green' : 'text-muted'}`}
-        onClick={copy}
+        className="text-muted cursor-pointer underline decoration-dotted underline-offset-2 hover:decoration-solid"
+        onClick={(e) => copy({ x: e.clientX, y: e.clientY })}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            copy();
+            const r = e.currentTarget.getBoundingClientRect();
+            copy({ x: r.left, y: r.top });
           }
         }}
       >
         ({target})
       </span>
-      {copied && <span className="text-green text-xs"> copied</span>}
+      {tip &&
+        createPortal(
+          <span
+            role="status"
+            className="fixed z-50 pointer-events-none -translate-y-full -mt-1 px-1 text-xs bg-fg text-bg"
+            style={{ left: tip.x, top: tip.y }}
+          >
+            copied
+          </span>,
+          document.body,
+        )}
     </>
   );
 }
