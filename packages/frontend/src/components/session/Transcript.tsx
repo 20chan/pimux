@@ -4,7 +4,7 @@ import type { EntryRow, PiMessage } from '#/lib/dtos';
 import { EntryView, MessageView } from './EntryView';
 import { GapLoader } from './GapLoader';
 import { PinnedPrompt } from './PinnedPrompt';
-import type { SessionStream } from './useSessionStream';
+import type { Note, SessionStream } from './useSessionStream';
 
 /** Within this many px of the bottom, new output keeps the view pinned to the bottom. */
 const STICKY_PX = 120;
@@ -65,6 +65,14 @@ export function Transcript({
     }
     return map;
   }, [branch]);
+
+  // Each note after the entry that was newest when it came; one past the end of this branch goes last.
+  const lastSeq = branch.at(-1)?.seq ?? 0;
+  const notesAfter = new Map<number, Note[]>();
+  for (const note of stream.notes) {
+    const at = note.afterSeq >= lastSeq ? lastSeq : note.afterSeq;
+    notesAfter.set(at, [...(notesAfter.get(at) ?? []), note]);
+  }
 
   const promptOf = useMemo(
     () => new Map(prompts.map((p) => [p.entryId, p])),
@@ -176,8 +184,10 @@ export function Transcript({
               tools={stream.tools}
             />
           </div>
+          <Notes notes={notesAfter.get(row.seq)} />
         </Fragment>
       ))}
+      {branch.length === 0 && <Notes notes={notesAfter.get(0)} />}
       {stream.streaming && (
         <div className="opacity-80">
           <MessageView
@@ -189,4 +199,17 @@ export function Transcript({
       )}
     </div>
   );
+}
+
+/** What pi shows under the chat as a notice: an extension's message, not part of the session. */
+function Notes({ notes }: { notes: Note[] | undefined }) {
+  return notes?.map((n) => (
+    <div
+      key={n.id}
+      role="status"
+      className={`py-1 whitespace-pre-wrap break-words ${n.level === 'error' ? 'text-red' : n.level === 'warning' ? 'text-yellow' : 'text-muted'}`}
+    >
+      {n.message}
+    </div>
+  ));
 }

@@ -45,7 +45,11 @@ export class Mirror {
   private readonly send: (message: HostMessage) => void;
 
   /** Branch and extension statuses, for the web's subtitle and status line. */
-  footer: { branch?: string; statuses?: Record<string, string> } | null = null;
+  footer: {
+    branch?: string;
+    statuses?: Record<string, string>;
+    fast?: boolean;
+  } | null = null;
 
   constructor(
     pi: ExtensionAPI,
@@ -455,6 +459,7 @@ export class Mirror {
       context: this.context(),
       branch: this.footer?.branch,
       statuses: this.footer?.statuses,
+      fast: this.footer?.fast,
     };
   }
 

@@ -294,6 +294,20 @@ public static class HostSocket {
         await PublishState(userId, sessionId);
         break;
       }
+      // An extension's ctx.ui.notify: to whoever has the session open, not stored (pi keeps it out of the session too).
+      case "notify": {
+        var sessionId = message.GetProperty("sessionId").GetString()!;
+        if (HostHub.Get(userId, sessionId) is not { } live || live.connection != connection) {
+          break;
+        }
+        var text = message.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "";
+        var level = message.TryGetProperty("level", out var l) && l.GetString() is "warning" or "error" ? l.GetString() : "info";
+        Events.Publish(Events.SessionTopic(userId, sessionId), new SseEvent("notify", new JsonObject {
+          ["message"] = text[..Math.Min(text.Length, 2000)],
+          ["level"] = level,
+        }.ToJsonString()));
+        break;
+      }
       case "result":
         connection.Resolve(message);
         break;

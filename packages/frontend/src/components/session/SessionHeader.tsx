@@ -71,13 +71,19 @@ export function SessionHeader({
           {s.model && (
             <span
               className="ml-auto shrink-0 text-fg"
-              title={`${s.model}${s.thinking ? ` · thinking ${s.thinking}` : ''}`}
+              title={`${s.model}${s.thinking ? ` · thinking ${s.thinking}` : ''}${s.live?.fast ? ' · fast mode' : ''}`}
             >
               {s.model.slice(s.model.indexOf('/') + 1)}
               {s.thinking && s.thinking !== 'off' && (
                 <>
                   <span className="text-muted"> · </span>
                   {s.thinking}
+                </>
+              )}
+              {s.live?.fast && (
+                <>
+                  <span className="text-muted"> · </span>
+                  <span className="text-yellow">fast</span>
                 </>
               )}
             </span>

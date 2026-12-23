@@ -12,6 +12,21 @@ export default function (pi: ExtensionAPI) {
       });
     },
   });
+  // What @pi-plugins/fast-mode does on /fast: its "fast-mode" footer segment in the shared registry, and a notice.
+  pi.registerCommand('fasttest', {
+    handler: async (_args, ctx) => {
+      const store = globalThis as Record<symbol, Map<string, unknown>>;
+      const key = Symbol.for('@pi-plugins/statusline-registry');
+      store[key] ??= new Map();
+      const on = !store[key].has('fast-mode');
+      if (on) {
+        store[key].set('fast-mode', { text: '[fast mode]', align: 'right' });
+      } else {
+        store[key].delete('fast-mode');
+      }
+      ctx.ui.notify(`Fast mode is ${on ? 'on' : 'off'}.`, 'info');
+    },
+  });
   pi.registerProvider('fake', {
     baseUrl: `http://127.0.0.1:${process.env.FAKE_LLM_PORT ?? 5499}/v1`,
     apiKey: 'fake',

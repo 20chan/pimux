@@ -10,6 +10,14 @@ import type {
 /** Rendering markdown is what's slow (about 5 ms per long entry), so only a page at a time. */
 const TAIL = 30;
 const PAGE = 40;
+const NOTES_MAX = 50;
+
+export interface Note {
+  id: number;
+  message: string;
+  level: 'info' | 'warning' | 'error';
+  afterSeq: number;
+}
 
 /**
  * Live state of one transcript, fed by the session SSE stream. Mutable on purpose: changes are
@@ -32,6 +40,8 @@ export class SessionStream {
   open = false;
   version = 0;
   lastSeq = 0;
+  /** Extensions' `ctx.ui.notify` messages since the page opened, each after the newest entry when it came (not stored). */
+  notes: Note[] = [];
 
   private listeners = new Set<() => void>();
   private frame = 0;
@@ -162,6 +172,16 @@ export class SessionStream {
     this.changed();
   }
 
+  onNotify(note: Omit<Note, 'afterSeq' | 'id'>) {
+    this.notes = [
+      ...this.notes.slice(-(NOTES_MAX - 1)),
+      { ...note, afterSeq: this.lastSeq, id: ++this.noteId },
+    ];
+    this.changed();
+  }
+
+  private noteId = 0;
+
   onState(state: SessionState) {
     this.state = state;
     if (!state.live?.busy) {
@@ -202,6 +222,9 @@ export function useSessionStream(hostId: string, sessionId: string) {
       );
       source.addEventListener('state', (e) =>
         stream.onState(JSON.parse(e.data)),
+      );
+      source.addEventListener('notify', (e) =>
+        stream.onNotify(JSON.parse(e.data)),
       );
       source.onerror = () => {
         stream.open = false;

@@ -71,6 +71,8 @@ export interface LiveState {
   branch?: string;
   /** What the session's extensions show in pi's footer (`ctx.ui.setStatus`), key → text with ANSI colors. */
   statuses?: Record<string, string>;
+  /** Fast mode applies to the model (the `@pi-plugins/fast-mode` extension's "[fast mode]" indicator is set). */
+  fast?: boolean;
 }
 
 export interface ToolProgress {
@@ -97,6 +99,13 @@ export interface ModelOption {
 export type HostMessage =
   /** Host daemon: the statuses the extensions in a session's pi set (`setStatus` over RPC), key → text. */
   | { type: 'statuses'; sessionId: string; statuses: Record<string, string> }
+  /** A message an extension showed with `ctx.ui.notify` (pi shows it in the terminal; not part of the session). */
+  | {
+      type: 'notify';
+      sessionId: string;
+      message: string;
+      level: 'info' | 'warning' | 'error';
+    }
   | {
       type: 'hello';
       token: string;

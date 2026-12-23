@@ -988,6 +988,51 @@ try {
     );
   });
 
+  await step(
+    "an extension's fast mode shows in the state, its notices reach open pages",
+    async () => {
+      const page = web.sse(`${managedBase()}/events`);
+      try {
+        await waitFor('page open', async () =>
+          page.events.some((e) => e.event === 'state'),
+        );
+        const fast = async () =>
+          (await get()).live as { fast?: boolean } | null;
+        const notices = () =>
+          page.events
+            .filter((e) => e.event === 'notify')
+            .map((e) => (e.data as { message: string }).message);
+        for (const on of [true, false]) {
+          await web.req('POST', `${managedBase()}/prompt`, {
+            text: '/fasttest',
+            deliverAs: 'followUp',
+          });
+          await waitFor('notice', async () =>
+            notices().includes(`Fast mode is ${on ? 'on' : 'off'}.`),
+          );
+          await waitFor(
+            `fast ${on}`,
+            async () => Boolean((await fast())?.fast) === on,
+          );
+        }
+        assert.deepEqual(
+          (
+            page.events.find((e) => e.event === 'notify')?.data as {
+              level: string;
+            }
+          ).level,
+          'info',
+        );
+      } finally {
+        page.stop();
+      }
+      assert.ok(
+        !(await managedTexts()).some(([, , t]) => t.includes('Fast mode')),
+        'a notice is not part of the session',
+      );
+    },
+  );
+
   await step('edit a sent prompt by forking before it', async () => {
     const rows = await web.req<(EntryRow & { entry: { id: string } })[]>(
       'GET',

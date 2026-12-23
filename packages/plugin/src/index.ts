@@ -63,7 +63,14 @@ class Runtime {
       onStatus: (status) => this.showStatus(status),
     });
     this.mirror = new Mirror(pi, ctx, (m) => this.connection.send(m));
-    this.footer = new FooterInfo(ctx);
+    this.footer = new FooterInfo(ctx, (message, level) =>
+      this.connection.send({
+        type: 'notify',
+        sessionId: this.mirror.sessionId,
+        message,
+        level,
+      }),
+    );
     this.mirror.footer = this.footer;
     this.widgets = new WidgetSync(
       [globalWidgets(agentDir()), projectWidgets(ctx.cwd), builtinWidgets()],
