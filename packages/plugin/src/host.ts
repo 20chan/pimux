@@ -19,6 +19,7 @@ import {
   type UiRequest,
   type UiResponse,
 } from '@pi-aggregator/protocol';
+import { completeFiles } from './complete.ts';
 import { agentDir, loadConfig } from './config.ts';
 import { Connection } from './connection.ts';
 import { git } from './git.ts';
@@ -233,6 +234,14 @@ class HostDaemon {
           throw new Error('cwd is an absolute folder');
         }
         return await git(message.cwd, message.op, message.args);
+      // Files only: commands are what a running pi has loaded.
+      case 'complete':
+        if (!message.cwd || !isAbsolute(message.cwd)) {
+          throw new Error('cwd is an absolute folder');
+        }
+        return message.kind === 'file'
+          ? await completeFiles(message.cwd, message.query)
+          : [];
       case 'packages':
         return await this.packages(message.op, message.source);
       case 'readSession':

@@ -49,11 +49,38 @@ export const restoreQueue = (base: string) =>
 export const renameSession = (base: string, name: string) =>
   api<void>(`${base}/name`, { method: 'POST', body: { name } });
 
-export const compactSession = (base: string) =>
-  api<void>(`${base}/compact`, { method: 'POST' });
+/** `instructions`: what the summary should keep (pi's `/compact <instructions>`). */
+export const compactSession = (base: string, instructions?: string) =>
+  api<void>(`${base}/compact`, {
+    method: 'POST',
+    body: instructions ? { instructions } : {},
+  });
+
+export interface FileCompletion {
+  /** Relative to the session's folder; folders end with "/". */
+  path: string;
+  dir: boolean;
+}
+
+export interface CommandCompletion {
+  name: string;
+  description?: string;
+  /** extension, prompt, skill, or pimux (handled by the web app). */
+  source: string;
+}
 
 export const fetchModels = (base: string) =>
   api<{ models: ModelOption[]; thinkingLevels: string[] }>(`${base}/models`);
+
+export const completeFiles = (base: string, q: string) =>
+  api<FileCompletion[]>(
+    `${base}/complete?kind=file&q=${encodeURIComponent(q)}`,
+  );
+
+export const completeCommands = (base: string, q: string) =>
+  api<CommandCompletion[]>(
+    `${base}/complete?kind=command&q=${encodeURIComponent(q)}`,
+  );
 
 export const setModel = (
   base: string,

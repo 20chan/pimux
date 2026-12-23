@@ -9,6 +9,7 @@ import type { ServerMessage } from '@pi-aggregator/protocol';
 import { registerAgentTools } from './agent-tools.ts';
 import { writeAttachment } from './attachments.ts';
 import { ChildTailer } from './children.ts';
+import { completeCommands, completeFiles } from './complete.ts';
 import {
   agentDir,
   type Config,
@@ -165,13 +166,17 @@ class Runtime {
       const data =
         message.type === 'git'
           ? await git(this.ctx.cwd, message.op, message.args)
-          : message.type === 'writeAttachment'
-            ? await writeAttachment(
-                message.sessionId,
-                message.name,
-                message.data,
-              )
-            : await this.mirror.handle(message);
+          : message.type === 'complete'
+            ? message.kind === 'file'
+              ? await completeFiles(this.ctx.cwd, message.query)
+              : completeCommands(this.pi.getCommands(), message.query)
+            : message.type === 'writeAttachment'
+              ? await writeAttachment(
+                  message.sessionId,
+                  message.name,
+                  message.data,
+                )
+              : await this.mirror.handle(message);
       this.connection.send({
         type: 'result',
         reqId: message.reqId,

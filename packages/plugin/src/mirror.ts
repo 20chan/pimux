@@ -317,7 +317,11 @@ export class Mirror {
         this.tick();
         return null;
       case 'compact':
-        this.ctx.compact();
+        this.ctx.compact(
+          message.instructions
+            ? { customInstructions: message.instructions }
+            : undefined,
+        );
         return null;
       case 'setModel': {
         const slash = message.model.indexOf('/');

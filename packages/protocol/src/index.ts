@@ -176,7 +176,8 @@ export type ServerMessage =
       deliverAs?: 'steer' | 'followUp';
     }
   | { type: 'abort'; reqId: string; sessionId: string }
-  | { type: 'compact'; reqId: string; sessionId: string }
+  /** `instructions`: what the summary should keep (pi's `/compact <instructions>`). */
+  | { type: 'compact'; reqId: string; sessionId: string; instructions?: string }
   /** Like `/name` in pi; an empty name clears it. */
   | { type: 'setName'; reqId: string; sessionId: string; name: string }
   | { type: 'setModel'; reqId: string; sessionId: string; model: string }
@@ -192,6 +193,18 @@ export type ServerMessage =
       reqId: string;
       op: 'list' | 'install' | 'remove' | 'update' | 'enable' | 'disable';
       source?: string;
+    }
+  /**
+   * Completions for the web composer: `file` (paths in the session's folder for `@`) or `command` (pi's commands for
+   * `/`). To the session's pi with `sessionId`, or to the host daemon with `cwd` (files only) when it isn't running.
+   */
+  | {
+      type: 'complete';
+      reqId: string;
+      sessionId?: string;
+      cwd?: string;
+      kind: 'file' | 'command';
+      query: string;
     }
   /** A file attached to a web prompt, written on the machine for the agent to read (base64 `data`). Result: `{ path }`. */
   | {

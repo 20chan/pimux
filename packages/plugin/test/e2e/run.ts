@@ -2080,6 +2080,26 @@ try {
       assert.ok(status.files.some((f) => f.path === 'notes.md'));
       assert.match(status.patch, /\+world/);
 
+      // The composer's completions: files for @, pi's commands for /.
+      const files = await web.req<{ path: string; dir: boolean }[]>(
+        'GET',
+        `${firstBase()}/complete?kind=file&q=note`,
+      );
+      assert.equal(files[0]?.path, 'notes.md');
+      const commands = await web.req<{ name: string; source: string }[]>(
+        'GET',
+        `${firstBase()}/complete?kind=command&q=pimux`,
+      );
+      assert.ok(
+        commands.some((c) => c.name === 'pimux' && c.source === 'extension'),
+        JSON.stringify(commands),
+      );
+      assert.ok(commands.some((c) => c.name === 'skill:pimux-widgets'));
+      await assert.rejects(
+        web.req('GET', `${firstBase()}/complete?kind=shell&q=x`),
+        /400/,
+      );
+
       // Turned off in settings: left out of the session's widgets, still on the machine's list.
       const inSession = async () =>
         (await web.req<W[]>('GET', `${firstBase()}/widgets`)).some(

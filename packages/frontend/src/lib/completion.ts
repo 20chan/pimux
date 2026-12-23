@@ -1,0 +1,82 @@
+/**
+ * The composer's completions, like pi's editor: `@` searches the session's files (a folder continues the search inside
+ * it, a file goes in as a plain path), `/` at the start of the prompt lists commands.
+ */
+export type Completion =
+  | { kind: 'file'; query: string; start: number; end: number }
+  | { kind: 'command'; query: string; start: number; end: number };
+
+/** The completion the caret is in, if any. */
+export function completionAt(
+  text: string,
+  caret: number,
+): Completion | undefined {
+  const before = text.slice(0, caret);
+  const command = /^\/(\S*)$/.exec(before);
+  if (command) {
+    return { kind: 'command', query: command[1], start: 0, end: caret };
+  }
+  const file = /(^|\s)@(\S*)$/.exec(before);
+  if (file) {
+    const start = caret - file[2].length - 1;
+    return { kind: 'file', query: file[2], start, end: caret };
+  }
+  return undefined;
+}
+
+/** The text with the completion replaced by `value`, and where the caret goes. */
+export function applyCompletion(
+  text: string,
+  at: Completion,
+  value: string,
+  dir = false,
+) {
+  // A folder keeps its "@" so the search goes on inside it; a file or command is done (a space after it).
+  const inserted =
+    at.kind === 'command' ? `/${value} ` : dir ? `@${value}` : `${value} `;
+  const next = text.slice(0, at.start) + inserted + text.slice(at.end);
+  return { text: next, caret: at.start + inserted.length };
+}
+
+/** pi built-ins RPC can't run, done by the web app instead (the same as the info tab's controls). */
+export const WEB_COMMANDS = [
+  {
+    name: 'compact',
+    description: 'Compact the context, optionally with instructions',
+    source: 'pimux',
+  },
+  { name: 'name', description: 'Set the session name', source: 'pimux' },
+  {
+    name: 'model',
+    description: 'Switch model (provider/model)',
+    source: 'pimux',
+  },
+  { name: 'thinking', description: 'Set the thinking level', source: 'pimux' },
+] as const;
+
+export type WebCommand =
+  | { command: 'compact'; instructions: string }
+  | { command: 'name'; name: string }
+  | { command: 'model'; model: string }
+  | { command: 'thinking'; level: string };
+
+/** A prompt that is one of WEB_COMMANDS, with what it needs; anything else goes to pi. */
+export function webCommand(text: string): WebCommand | undefined {
+  const m = /^\/(compact|name|model|thinking)(?:\s+([\s\S]*))?$/.exec(
+    text.trim(),
+  );
+  if (!m) {
+    return undefined;
+  }
+  const arg = (m[2] ?? '').trim();
+  switch (m[1]) {
+    case 'compact':
+      return { command: 'compact', instructions: arg };
+    case 'name':
+      return arg ? { command: 'name', name: arg } : undefined;
+    case 'model':
+      return arg ? { command: 'model', model: arg } : undefined;
+    default:
+      return arg ? { command: 'thinking', level: arg } : undefined;
+  }
+}

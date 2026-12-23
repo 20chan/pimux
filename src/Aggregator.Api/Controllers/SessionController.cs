@@ -292,13 +292,50 @@ public class SessionController: Controller {
     return NoContent();
   }
 
+  public record CompactRequest(string? instructions);
+
+  // `instructions`: what the summary should keep, as pi's `/compact <instructions>`.
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/compact")]
-  public async Task<IActionResult> Compact(string hostId, string sessionId) {
+  public async Task<IActionResult> Compact(string hostId, string sessionId, [FromBody] CompactRequest? req) {
     var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
     var live = await Drivable(host, session);
     await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "compact");
-    await live.connection.Request(new JsonObject { ["type"] = "compact", ["sessionId"] = session.id });
+    var message = new JsonObject { ["type"] = "compact", ["sessionId"] = session.id };
+    if (req?.instructions is { Length: > 0 } instructions) {
+      message["instructions"] = instructions[..Math.Min(instructions.Length, 4000)];
+    }
+    await live.connection.Request(message);
     return NoContent();
+  }
+
+  // The composer's completions: `file` (paths for `@`) or `command` (pi's commands for `/`). The session's pi answers;
+  // the host daemon answers files when that pi isn't running or predates completions (commands: none then).
+  [HttpGet("hosts/{hostId}/sessions/{sessionId}/complete")]
+  public async Task<IActionResult> Complete(string hostId, string sessionId, [FromQuery] string kind, [FromQuery] string? q) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    if (kind is not ("file" or "command")) {
+      return BadRequest(new { error = "kind is file or command" });
+    }
+    var query = (q ?? "")[..Math.Min((q ?? "").Length, 300)];
+    var message = new JsonObject { ["type"] = "complete", ["kind"] = kind, ["query"] = query };
+    if (HostHub.Get(host.userId, session.id) is { readOnly: false } live) {
+      try {
+        message["sessionId"] = session.id;
+        return Content((await live.connection.Request(message, TimeSpan.FromSeconds(15))).GetRawText(), "application/json");
+      } catch (HttpError e) when (e.Message.StartsWith("unsupported command")) {
+        message.Remove("sessionId");
+        message.Remove("reqId");
+      }
+    }
+    if (kind == "command" || HostHub.Daemon(host.id) is not { } daemon) {
+      return Content("[]", "application/json");
+    }
+    message["cwd"] = session.cwd;
+    try {
+      return Content((await daemon.Request(message, TimeSpan.FromSeconds(15))).GetRawText(), "application/json");
+    } catch (HttpError e) when (e.Message.Contains("predates")) {
+      return Content("[]", "application/json");
+    }
   }
 
   [HttpGet("hosts/{hostId}/sessions/{sessionId}/models")]

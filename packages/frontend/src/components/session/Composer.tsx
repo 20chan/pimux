@@ -1,15 +1,27 @@
 import { cn } from '@pi-aggregator/design';
 import { MAYBE_OPEN } from '@pi-aggregator/protocol';
-import { useMutation } from '@tanstack/react-query';
-import { FileText, Paperclip, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { FileText, Folder, Paperclip, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   abortSession,
+  compactSession,
+  completeCommands,
+  completeFiles,
   type DeliverAs,
+  renameSession,
   restoreQueue,
   sendPrompt,
+  setModel,
   uploadArtifact,
 } from '#/lib/api';
+import {
+  applyCompletion,
+  type Completion,
+  completionAt,
+  WEB_COMMANDS,
+  webCommand,
+} from '#/lib/completion';
 import { takeDraft } from '#/lib/drafts';
 import type { Access, SessionState } from '#/lib/dtos';
 import { buttonClass, dangerButtonClass } from '../ui';
@@ -41,6 +53,17 @@ export function Composer({ base, state, access }: ComposerProps) {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [caret, setCaret] = useState(0);
+  // Where the caret goes after a completion, set right after that render (before any next key reaches the box).
+  const placeCaret = useRef<number | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs after the text a completion wrote
+  useLayoutEffect(() => {
+    if (placeCaret.current !== null && box.current) {
+      box.current.setSelectionRange(placeCaret.current, placeCaret.current);
+      placeCaret.current = null;
+    }
+  }, [text]);
 
   const busy = state?.live?.busy ?? false;
   const queue = state?.live?.queue ?? [];
@@ -68,13 +91,26 @@ export function Composer({ base, state, access }: ComposerProps) {
     }: {
       deliverAs: DeliverAs;
       force?: boolean;
-    }) =>
-      sendPrompt(base, {
+    }): Promise<unknown> => {
+      // The pi built-ins its RPC can't run are done here instead, as the info tab does them.
+      const local = attachments.length === 0 ? webCommand(text) : undefined;
+      switch (local?.command) {
+        case 'compact':
+          return compactSession(base, local.instructions || undefined);
+        case 'name':
+          return renameSession(base, local.name);
+        case 'model':
+          return setModel(base, { model: local.model });
+        case 'thinking':
+          return setModel(base, { thinking: local.level });
+      }
+      return sendPrompt(base, {
         text,
         artifactIds: attachments.map((a) => a.id),
         deliverAs,
         force,
-      }),
+      });
+    },
     onSuccess: () => {
       setText('');
       for (const a of attachments) {
@@ -110,6 +146,18 @@ export function Composer({ base, state, access }: ComposerProps) {
     mutationFn: () => restoreQueue(base),
     onSuccess: takeBack,
   });
+
+  const completion = useCompletion(base, text, caret, usable);
+  const accept = (value: string, dir = false) => {
+    if (!completion.at) {
+      return;
+    }
+    const next = applyCompletion(text, completion.at, value, dir);
+    placeCaret.current = next.caret;
+    setText(next.text);
+    setCaret(next.caret);
+    box.current?.focus();
+  };
 
   const empty = text.trim() === '' && attachments.length === 0;
   const canSend = usable && !empty && !send.isPending && !upload.isPending;
@@ -199,39 +247,82 @@ export function Composer({ base, state, access }: ComposerProps) {
         onRestore={() => restore.mutate()}
         restoring={restore.isPending}
       />
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onPaste={(e) => {
-          const files = [...e.clipboardData.files];
-          if (files.length > 0) {
-            e.preventDefault();
-            attach(files);
+      <div className="relative">
+        {completion.open && (
+          <CompletionList
+            completion={completion}
+            onPick={(value, dir) => accept(value, dir)}
+          />
+        )}
+        <textarea
+          ref={box}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setCaret(e.target.selectionStart);
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onPaste={(e) => {
+            const files = [...e.clipboardData.files];
+            if (files.length > 0) {
+              e.preventDefault();
+              attach(files);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) {
+              return;
+            }
+            // Suggestions for this token still on their way: Enter and Tab wait for them (Esc closes).
+            if (completion.pending && (e.key === 'Enter' || e.key === 'Tab')) {
+              e.preventDefault();
+              return;
+            }
+            if (completion.pending && e.key === 'Escape') {
+              completion.dismiss();
+              return;
+            }
+            if (completion.open) {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                completion.move(e.key === 'ArrowDown' ? 1 : -1);
+                return;
+              }
+              if (e.key === 'Enter' || e.key === 'Tab') {
+                e.preventDefault();
+                const item = completion.items[completion.index];
+                accept(item.value, item.dir);
+                return;
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                completion.dismiss();
+                return;
+              }
+            }
+            if (e.key !== 'Enter') {
+              return;
+            }
+            if (e.altKey) {
+              e.preventDefault();
+              canSend && send.mutate({ deliverAs: 'followUp' });
+            } else if (!e.shiftKey && !isTouch()) {
+              e.preventDefault();
+              canSend && send.mutate({ deliverAs: 'steer' });
+            }
+          }}
+          rows={Math.min(8, Math.max(2, text.split('\n').length))}
+          placeholder={
+            busy
+              ? 'Enter: steer · Alt+Enter: follow-up'
+              : offline
+                ? 'message pi… (pi is not running; sending starts it on the host)'
+                : 'message pi…'
           }
-        }}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' || e.nativeEvent.isComposing) {
-            return;
-          }
-          if (e.altKey) {
-            e.preventDefault();
-            canSend && send.mutate({ deliverAs: 'followUp' });
-          } else if (!e.shiftKey && !isTouch()) {
-            e.preventDefault();
-            canSend && send.mutate({ deliverAs: 'steer' });
-          }
-        }}
-        rows={Math.min(8, Math.max(2, text.split('\n').length))}
-        placeholder={
-          busy
-            ? 'Enter: steer · Alt+Enter: follow-up'
-            : offline
-              ? 'message pi… (pi is not running; sending starts it on the host)'
-              : 'message pi…'
-        }
-        aria-label="prompt"
-        className="w-full bg-transparent border border-muted/60 p-1 resize-none focus:outline-none focus:border-fg"
-      />
+          aria-label="prompt"
+          className="w-full bg-transparent border border-muted/60 p-1 resize-none focus:outline-none focus:border-fg"
+        />
+      </div>
       <div className="flex flex-row flex-wrap items-center gap-1">
         <input
           ref={fileInput}
@@ -309,6 +400,153 @@ export function Composer({ base, state, access }: ComposerProps) {
           start pi anyway and send
         </button>
       )}
+    </div>
+  );
+}
+
+interface CompletionItem {
+  key: string;
+  /** What goes into the prompt: a path, or a command's name. */
+  value: string;
+  dir: boolean;
+  label: string;
+  detail?: string;
+  tag?: string;
+}
+
+/** The suggestions for the `@` or `/` the caret is in, fetched as it types (debounced). */
+function useCompletion(
+  base: string,
+  text: string,
+  caret: number,
+  usable: boolean,
+) {
+  const at = usable ? completionAt(text, caret) : undefined;
+  const key = at ? `${at.kind}:${at.start}` : null;
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const [index, setIndex] = useState(0);
+  const [query, setQuery] = useState(at?.query);
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(at?.query), 120);
+    return () => clearTimeout(timer);
+  }, [at?.query]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new token starts at the first item
+  useEffect(() => setIndex(0), [key, query]);
+  const wanted = Boolean(at) && key !== dismissed && query === at?.query;
+  const found = useQuery({
+    queryKey: ['complete', base, at?.kind, query],
+    queryFn: (): Promise<unknown[]> =>
+      at?.kind === 'file'
+        ? completeFiles(base, query ?? '')
+        : completeCommands(base, query ?? ''),
+    enabled: wanted,
+    staleTime: 10_000,
+  });
+  // Only answers to this very token: never the last query's (a file list read as commands, or stale picks).
+  const fresh = wanted && !found.isFetching ? found.data : undefined;
+  const items: CompletionItem[] = !at
+    ? []
+    : at.kind === 'file'
+      ? ((fresh ?? []) as { path: string; dir: boolean }[]).map((f) => {
+          const trimmed = f.path.replace(/\/$/, '');
+          const cut = trimmed.lastIndexOf('/') + 1;
+          return {
+            key: f.path,
+            value: f.path,
+            dir: f.dir,
+            label: trimmed.slice(cut) + (f.dir ? '/' : ''),
+            detail: trimmed.slice(0, cut),
+          };
+        })
+      : [
+          ...WEB_COMMANDS.filter((c) => c.name.startsWith(at.query)),
+          ...((fresh ?? []) as {
+            name: string;
+            description?: string;
+            source: string;
+          }[]),
+        ].map((c) => ({
+          key: `${c.source}:${c.name}`,
+          value: c.name,
+          dir: false,
+          label: `/${c.name}`,
+          detail: c.description,
+          tag: c.source,
+        }));
+  const open = Boolean(at) && key !== dismissed && items.length > 0;
+  return {
+    at: at as Completion | undefined,
+    open,
+    pending: Boolean(at) && key !== dismissed && fresh === undefined,
+    items,
+    index: Math.min(index, Math.max(0, items.length - 1)),
+    move: (by: number) =>
+      setIndex((i) => (i + by + items.length) % Math.max(1, items.length)),
+    dismiss: () => setDismissed(key),
+  };
+}
+
+function CompletionList({
+  completion,
+  onPick,
+}: {
+  completion: ReturnType<typeof useCompletion>;
+  onPick: (value: string, dir: boolean) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keeps the selected item in view as it moves
+  useEffect(() => {
+    list.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [completion.index]);
+  return (
+    <div
+      ref={list}
+      role="listbox"
+      aria-label={completion.at?.kind === 'file' ? 'files' : 'commands'}
+      className="absolute bottom-full left-0 right-0 mb-1 max-h-64 overflow-y-auto bg-bg border border-muted/60 z-20 text-sm"
+    >
+      {completion.items.map((item, i) => (
+        <div
+          key={item.key}
+          role="option"
+          tabIndex={-1}
+          aria-selected={i === completion.index}
+          className={cn(
+            'px-2 h-7 flex flex-row items-center gap-2 cursor-pointer',
+            i === completion.index ? 'bg-fg/10' : 'hover:bg-fg/5',
+          )}
+          // Keeps the prompt box focused; the pick happens on the click.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onPick(item.value, item.dir)}
+          onKeyDown={(e) => e.key === 'Enter' && onPick(item.value, item.dir)}
+        >
+          {completion.at?.kind === 'file' &&
+            (item.dir ? (
+              <Folder size={13} className="shrink-0 text-muted" />
+            ) : (
+              <FileText size={13} className="shrink-0 text-muted" />
+            ))}
+          {completion.at?.kind === 'file' ? (
+            // The name first: on a narrow screen it is the folder that gets cut.
+            <>
+              <span className="shrink-0">{item.label}</span>
+              <span className="truncate text-muted">{item.detail}</span>
+            </>
+          ) : (
+            <>
+              <span className="shrink-0">{item.label}</span>
+              {item.detail && (
+                <span className="truncate text-muted">{item.detail}</span>
+              )}
+              <span className="ml-auto shrink-0 text-xs text-muted">
+                {item.tag}
+              </span>
+            </>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

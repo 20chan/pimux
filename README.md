@@ -36,6 +36,9 @@ to cover everything you want too, it may save you some time.
 - **Drive from the web**: send prompts, steer a running turn, queue follow-ups and edit or
   reorder them. Web and terminal share pi's own queue, so both stay in sync. Switch model or
   thinking level, compact, rename (the same name as pi's `/name`), and answer extension dialogs.
+  As in pi's editor, `@` completes the project's file paths and `/` its commands (extension
+  commands, prompt templates, skills, and `/compact`, `/name`, `/model`, `/thinking`); paste or drop
+  images and files into the prompt.
 - **Headless sessions**: with the optional host daemon, start new sessions and stop them with no
   terminal open. Prompting a closed session starts pi on it again in the background.
 - **Widgets**: the agent writes small HTML apps (a chart, a form, a checklist, a preview) that
