@@ -164,3 +164,65 @@ export function webCommand(text: string): WebCommand | undefined {
       return arg ? { command: 'thinking', level: arg } : undefined;
   }
 }
+
+/** How well `query` matches `text` as a subsequence (higher is better), null when it doesn't: the plugin's scoring. */
+export function fuzzy(query: string, text: string): number | null {
+  const q = query.toLowerCase();
+  const t = text.toLowerCase();
+  if (!q) {
+    return 0;
+  }
+  let score = 0;
+  let at = -1;
+  for (const ch of q) {
+    const next = t.indexOf(ch, at + 1);
+    if (next < 0) {
+      return null;
+    }
+    score += next === at + 1 ? 3 : 1;
+    if (next === 0 || '/._-:'.includes(t[next - 1])) {
+      score += 2;
+    }
+    at = next;
+  }
+  return score - t.length * 0.01;
+}
+
+/** The commands kept for a session, matching what is typed: names starting with it first, then the best matches. */
+export function filterCommands<T extends { name: string }>(
+  commands: T[],
+  query: string,
+): T[] {
+  return commands
+    .map((c) => ({ c, score: fuzzy(query, c.name) }))
+    .filter((x) => x.score !== null)
+    .sort(
+      (a, b) =>
+        Number(b.c.name.startsWith(query)) -
+          Number(a.c.name.startsWith(query)) ||
+        (b.score as number) - (a.score as number) ||
+        a.c.name.localeCompare(b.c.name),
+    )
+    .map((x) => x.c);
+}
+
+/**
+ * The last answer for this `@` token narrowed to what is typed now, shown while the machine answers the new query (a
+ * folder query keeps that folder's entries).
+ */
+export function narrowFiles<T extends { path: string }>(
+  files: T[],
+  query: string,
+): T[] {
+  const slash = query.lastIndexOf('/');
+  if (slash >= 0) {
+    const dir = query.slice(0, slash + 1);
+    const rest = query.slice(slash + 1).toLowerCase();
+    return files.filter(
+      (f) =>
+        f.path.startsWith(dir) &&
+        f.path.slice(dir.length).toLowerCase().startsWith(rest),
+    );
+  }
+  return files.filter((f) => fuzzy(query, f.path) !== null);
+}

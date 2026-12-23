@@ -122,3 +122,33 @@ test('slash actions: web commands run here, pi built-ins never reach the model, 
   assert.equal(slashAction('/skill:pimux-widgets'), undefined);
   assert.equal(slashAction('hello'), undefined);
 });
+
+test('kept lists narrow in the browser: commands by match, files while the machine answers', async () => {
+  const { filterCommands, narrowFiles } = await import(
+    '../src/lib/completion.ts'
+  );
+  const commands = [
+    { name: 'skill:pimux-widgets' },
+    { name: 'review' },
+    { name: 'pimux' },
+  ];
+  assert.deepEqual(
+    filterCommands(commands, 'pim').map((c) => c.name),
+    ['pimux', 'skill:pimux-widgets'],
+  );
+  assert.deepEqual(filterCommands(commands, 'zz'), []);
+  assert.equal(filterCommands(commands, '').length, 3);
+  const files = [
+    { path: 'src/widgets/card.ts' },
+    { path: 'src/index.ts' },
+    { path: 'README.md' },
+  ];
+  assert.deepEqual(
+    narrowFiles(files, 'card').map((f) => f.path),
+    ['src/widgets/card.ts'],
+  );
+  assert.deepEqual(
+    narrowFiles(files, 'src/i').map((f) => f.path),
+    ['src/index.ts'],
+  );
+});

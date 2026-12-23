@@ -6,7 +6,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type AnsiColor, parseAnsi } from '#/lib/ansi';
 import {
   abortSession,
-  type CommandCompletion,
   compactSession,
   completeCommands,
   completeFiles,
@@ -22,6 +21,8 @@ import {
   applyCompletion,
   type Completion,
   completionAt,
+  filterCommands,
+  narrowFiles,
   slashAction,
   WEB_COMMANDS,
 } from '#/lib/completion';
@@ -436,7 +437,11 @@ interface CompletionItem {
   tag?: string;
 }
 
-/** The suggestions for the `@` or `/` the caret is in, fetched as it types (debounced). */
+/**
+ * The suggestions for the `@`, `/` or argument the caret is in. Commands: the session's whole list, fetched once and
+ * kept, filtered here as one types. Files: asked of the machine per query; while an answer is on its way the last one
+ * for this token stays, narrowed here, so the list never blinks (Enter waits for the fresh answer: no stale pick).
+ */
 function useCompletion(
   base: string,
   text: string,
@@ -447,74 +452,95 @@ function useCompletion(
   const key = at ? `${at.kind}:${at.start}` : null;
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
-  const [query, setQuery] = useState(at?.query);
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(at?.query), 120);
-    return () => clearTimeout(timer);
-  }, [at?.query]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new token starts at the first item
-  useEffect(() => setIndex(0), [key, query]);
-  const wanted = Boolean(at) && key !== dismissed && query === at?.query;
-  const found = useQuery({
-    queryKey: ['complete', base, at?.kind, query],
-    queryFn: (): Promise<unknown> =>
-      at?.kind === 'file'
-        ? completeFiles(base, query ?? '')
-        : completeCommands(base, query ?? ''),
-    enabled: wanted && at?.kind !== 'argument',
+  const active = Boolean(at) && key !== dismissed;
+  // Files: asked on every key (the machine keeps the project's file list, so each answer is quick).
+  const fileQuery = at?.kind === 'file' ? at.query : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new token, or what is typed, starts at the first item
+  useEffect(() => setIndex(0), [key, at?.query]);
+
+  // From the moment a prompt starts with "/": the list is there by the time it is wanted.
+  const commands = useQuery({
+    queryKey: ['commands', base],
+    queryFn: () => completeCommands(base, ''),
+    enabled: usable && text.startsWith('/'),
+    staleTime: 60_000,
+  });
+  const files = useQuery({
+    queryKey: ['complete', base, 'file', fileQuery],
+    queryFn: () => completeFiles(base, fileQuery ?? ''),
+    enabled: active && at?.kind === 'file',
     staleTime: 10_000,
   });
   // /model and /thinking values: the session's models and thinking levels (pi starts first if it is offline).
   const options = useQuery({
     queryKey: ['models', base],
     queryFn: () => fetchModels(base),
-    enabled: at?.kind === 'argument' && key !== dismissed,
+    enabled: active && at?.kind === 'argument',
     staleTime: 60_000,
   });
-  // Only answers to this very token: never the last query's (a file list read as commands, or stale picks).
-  const fresh =
-    at?.kind === 'argument'
-      ? options.data
-      : wanted && !found.isFetching
-        ? found.data
-        : undefined;
-  const items: CompletionItem[] = !at
-    ? []
-    : at.kind === 'argument'
-      ? argumentItems(at.command, at.query, options.data)
-      : at.kind === 'file'
-        ? ((fresh ?? []) as { path: string; dir: boolean }[]).map((f) => {
-            const trimmed = f.path.replace(/\/$/, '');
-            const cut = trimmed.lastIndexOf('/') + 1;
-            return {
-              key: f.path,
-              value: f.path,
-              dir: f.dir,
-              label: trimmed.slice(cut) + (f.dir ? '/' : ''),
-              detail: trimmed.slice(0, cut),
-            };
-          })
-        : [
-            ...WEB_COMMANDS.filter((c) => c.name.startsWith(at.query)),
-            ...((fresh as { commands?: CommandCompletion[] } | undefined)
-              ?.commands ?? []),
-          ].map((c) => ({
-            key: `${c.source}:${c.name}`,
-            value: c.name,
-            dir: false,
-            label: `/${c.name}`,
-            detail: c.description,
-            tag: c.source,
-          }));
-  const open = Boolean(at) && key !== dismissed && items.length > 0;
+
+  // The last file answer for this token, kept while the next one loads.
+  const lastFiles = useRef<{
+    key: string;
+    data: { path: string; dir: boolean }[];
+  } | null>(null);
+  const freshFiles =
+    at?.kind === 'file' && !files.isFetching ? files.data : undefined;
+  if (freshFiles && key) {
+    lastFiles.current = { key, data: freshFiles };
+  }
+  // Waiting: the last answer narrowed to what is typed, or as it was when that leaves nothing (no blink).
+  const narrowed =
+    at?.kind === 'file' && lastFiles.current?.key === key
+      ? narrowFiles(lastFiles.current.data, at.query)
+      : undefined;
+  const shownFiles =
+    at?.kind === 'file'
+      ? (freshFiles ??
+        (narrowed?.length
+          ? narrowed
+          : lastFiles.current?.key === key
+            ? lastFiles.current.data
+            : undefined))
+      : undefined;
+
+  let items: CompletionItem[] = [];
+  let pending = false;
+  if (at?.kind === 'argument') {
+    items = argumentItems(at.command, at.query, options.data);
+    pending = !options.data;
+  } else if (at?.kind === 'file') {
+    items = (shownFiles ?? []).map((f) => {
+      const trimmed = f.path.replace(/\/$/, '');
+      const cut = trimmed.lastIndexOf('/') + 1;
+      return {
+        key: f.path,
+        value: f.path,
+        dir: f.dir,
+        label: trimmed.slice(cut) + (f.dir ? '/' : ''),
+        detail: trimmed.slice(0, cut),
+      };
+    });
+    pending = !freshFiles;
+  } else if (at?.kind === 'command') {
+    items = filterCommands(
+      [...WEB_COMMANDS, ...(commands.data?.commands ?? [])],
+      at.query,
+    ).map((c) => ({
+      key: `${c.source}:${c.name}`,
+      value: c.name,
+      dir: false,
+      label: `/${c.name}`,
+      detail: c.description,
+      tag: c.source,
+    }));
+    pending = !commands.data;
+  }
   return {
     at: at as Completion | undefined,
-    open,
-    pending: Boolean(at) && key !== dismissed && fresh === undefined,
-    note:
-      at?.kind === 'command'
-        ? ((fresh as { note?: string | null } | undefined)?.note ?? null)
-        : null,
+    open: active && items.length > 0,
+    pending: active && pending,
+    note: at?.kind === 'command' ? (commands.data?.note ?? null) : null,
     items,
     index: Math.min(index, Math.max(0, items.length - 1)),
     move: (by: number) =>

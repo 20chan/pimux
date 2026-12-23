@@ -55,3 +55,12 @@ test('command completion: prefix matches before the rest', () => {
   );
   assert.equal(completeCommands(commands, '').length, 3);
 });
+
+test('command completion: an empty query is the whole list, past the 30 a query gets', () => {
+  const many = Array.from({ length: 45 }, (_, i) => ({
+    name: `cmd${i}`,
+    source: 'prompt',
+  }));
+  assert.equal(completeCommands(many, '').length, 45);
+  assert.equal(completeCommands(many, 'cmd').length, 30);
+});

@@ -3,6 +3,7 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const LIMIT = 30;
+const COMMANDS_MAX = 500;
 const WALK_MAX = 20_000;
 const CACHE_MS = 15_000;
 const SKIP = new Set([
@@ -167,20 +168,23 @@ export function completeCommands(
   commands: { name: string; description?: string; source: string }[],
   query: string,
 ): CommandSuggestion[] {
-  return commands
-    .map((c) => ({ c, score: fuzzy(query, c.name) }))
-    .filter((x) => x.score !== null)
-    .sort(
-      (a, b) =>
-        Number(b.c.name.startsWith(query)) -
-          Number(a.c.name.startsWith(query)) ||
-        (b.score as number) - (a.score as number) ||
-        a.c.name.localeCompare(b.c.name),
-    )
-    .slice(0, LIMIT)
-    .map(({ c }) => ({
-      name: c.name,
-      description: c.description,
-      source: c.source,
-    }));
+  return (
+    commands
+      .map((c) => ({ c, score: fuzzy(query, c.name) }))
+      .filter((x) => x.score !== null)
+      .sort(
+        (a, b) =>
+          Number(b.c.name.startsWith(query)) -
+            Number(a.c.name.startsWith(query)) ||
+          (b.score as number) - (a.score as number) ||
+          a.c.name.localeCompare(b.c.name),
+      )
+      // An empty query is the whole list: the web keeps it and filters it as one types.
+      .slice(0, query ? LIMIT : COMMANDS_MAX)
+      .map(({ c }) => ({
+        name: c.name,
+        description: c.description,
+        source: c.source,
+      }))
+  );
 }
