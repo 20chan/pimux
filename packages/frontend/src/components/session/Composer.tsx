@@ -579,19 +579,25 @@ function StatusLine({
     >
       {entries.map(([key, text]) => (
         <span key={key} className="whitespace-nowrap">
-          {parseAnsi(text).map((segment, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: segments of one fixed text, in order
-            <span
-              key={i}
-              className={segment.color && ANSI_CLASS[segment.color]}
-            >
-              {segment.text}
-            </span>
-          ))}
+          <AnsiText text={text} />
         </span>
       ))}
     </div>
   );
+}
+
+/** Text with terminal colors, its pieces keyed by where they start in it. */
+function AnsiText({ text }: { text: string }) {
+  let at = 0;
+  return parseAnsi(text).map((segment) => {
+    const key = at;
+    at += segment.text.length;
+    return (
+      <span key={key} className={segment.color && ANSI_CLASS[segment.color]}>
+        {segment.text}
+      </span>
+    );
+  });
 }
 
 const ANSI_CLASS: Record<AnsiColor, string> = {
