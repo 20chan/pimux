@@ -29,6 +29,7 @@ type Summary = {
   name: string | null;
   cwd: string;
   model: string | null;
+  updatedAt?: string;
 };
 type EntryRow = {
   seq: number;
@@ -1317,6 +1318,88 @@ try {
       assert.equal(after.length, before.length + 1, 'exactly one pi started');
       await web.req('POST', `${managedBase()}/stop`);
       await waitFor('stopped again', async () => !(await get()).connected);
+    },
+  );
+  await step(
+    'opening an offline session warms it (nothing written, last active kept); its commands stay known offline; a machine keeps its idle cap',
+    async () => {
+      assert.ok(!(await get()).connected);
+      const entries = async () =>
+        (await web.req<EntryRow[]>('GET', `${managedBase()}/entries?limit=200`))
+          .length;
+      const before = await entries();
+      const updatedAt = (await get()).updatedAt;
+      type Row = Summary & { daemon: boolean };
+      // Another daemon-run pi, idle and not open: the cap of 1 stops it for the warmed one.
+      const extra = (
+        await web.req<{ sessionId: string }>(
+          'POST',
+          `/api/hosts/${hostId()}/spawn`,
+          { cwd: dirs?.cwd },
+        )
+      ).sessionId;
+      const connected = async (id: string) =>
+        (await web.req<Row[]>('GET', '/api/sessions')).find((r) => r.id === id)
+          ?.connected;
+      await waitFor('extra live', () => connected(extra));
+      await web.req('PUT', '/api/me/idle', {
+        warmMinutes: 5,
+        idleMinutes: 30,
+        maxIdle: 1,
+      });
+      // Its page is open: an open session is never stopped.
+      const page = web.sse(`${managedBase()}/events`);
+      try {
+        await waitFor('page open', async () =>
+          page.events.some((e) => e.event === 'state'),
+        );
+        await web.req('POST', `${managedBase()}/warm`);
+        assert.ok((await get()).connected, 'warm returns once pi runs');
+        await waitFor(
+          'the cap stopped the other',
+          async () => !(await connected(extra)),
+        );
+        assert.ok((await get()).connected, 'the open one stays');
+        await sleep(1500);
+        assert.equal(await entries(), before, 'starting pi writes nothing');
+        assert.equal((await get()).updatedAt, updatedAt, 'last active kept');
+
+        const commands = await web.req<{ commands: { name: string }[] }>(
+          'GET',
+          `${managedBase()}/complete?kind=command&q=`,
+        );
+        assert.ok(commands.commands.some((c) => c.name === 'asktest'));
+        await web.req('POST', `${managedBase()}/stop`);
+        await waitFor('stopped', async () => !(await get()).connected);
+        const offline = await web.req<{
+          commands: { name: string }[];
+          note: string | null;
+        }>('GET', `${managedBase()}/complete?kind=command&q=`);
+        assert.deepEqual(offline, { ...commands, note: null });
+      } finally {
+        page.stop();
+        await web.req('PUT', '/api/me/idle', {
+          warmMinutes: 5,
+          idleMinutes: 30,
+          maxIdle: 6,
+        });
+      }
+      assert.deepEqual(
+        (await web.req<{ idle: unknown }>('GET', '/api/me')).idle,
+        {
+          warmMinutes: 5,
+          idleMinutes: 30,
+          maxIdle: 6,
+        },
+      );
+      await assert.rejects(
+        web.req('PUT', '/api/me/idle', {
+          warmMinutes: -1,
+          idleMinutes: 30,
+          maxIdle: 6,
+        }),
+        /400/,
+      );
     },
   );
   await step(

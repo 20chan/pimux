@@ -170,7 +170,7 @@ export function Composer({ base, state, access }: ComposerProps) {
     onSuccess: takeBack,
   });
 
-  const completion = useCompletion(base, text, caret, usable);
+  const completion = useCompletion(base, text, caret, usable, offline);
   const accept = (value: string, dir = false) => {
     if (!completion.at) {
       return;
@@ -480,6 +480,7 @@ function useCompletion(
   text: string,
   caret: number,
   usable: boolean,
+  offline: boolean,
 ) {
   const at = usable ? completionAt(text, caret) : undefined;
   const key = at ? `${at.kind}:${at.start}` : null;
@@ -493,7 +494,8 @@ function useCompletion(
 
   // From the moment a prompt starts with "/": the list is there by the time it is wanted.
   const commands = useQuery({
-    queryKey: ['commands', base],
+    // Again once pi runs: offline, the list is the one it last had (or none).
+    queryKey: ['commands', base, offline],
     queryFn: () => completeCommands(base, ''),
     enabled: usable && text.startsWith('/'),
     staleTime: 60_000,

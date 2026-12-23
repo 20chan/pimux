@@ -61,6 +61,30 @@ public record struct User(
     return reader.Read() ? Read(reader) : null;
   }
 
+  // warmMinutes: for a pi only started by opening its page; idleMinutes: after it did work. 0: never stopped.
+  public record struct IdleLimits(int warmMinutes, int idleMinutes, int maxIdle);
+
+  public static async Task<IdleLimits> GetIdle(string id) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT warmMinutes, idleMinutes, maxIdle FROM user WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+
+    using var reader = await command.ExecuteReaderAsync();
+    return reader.Read() ? new(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2)) : new(5, 30, 6);
+  }
+
+  public static async Task SetIdle(string id, IdleLimits limits) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE user SET warmMinutes = $warm, idleMinutes = $idle, maxIdle = $max WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$warm", limits.warmMinutes);
+    command.Parameters.AddWithValue("$idle", limits.idleMinutes);
+    command.Parameters.AddWithValue("$max", limits.maxIdle);
+    await command.ExecuteNonQueryAsync();
+  }
+
   // Password users have no email; teammates find them by username.
   public static async Task<User?> GetByEmailOrUsername(string query) {
     using var conn = Database.Root();

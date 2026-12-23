@@ -1,4 +1,4 @@
-import type { AuthConfig, Me, Usage } from '../dtos';
+import type { AuthConfig, IdleLimits, Me, Usage } from '../dtos';
 import { api } from './http';
 
 export const fetchMe = () => api<Me>('/api/me');
@@ -26,6 +26,9 @@ export async function passwordLogin(username: string, password: string) {
 
 export const changePassword = (current: string, next: string) =>
   api<void>('/api/me/password', { method: 'PUT', body: { current, next } });
+
+export const setIdleLimits = (limits: IdleLimits) =>
+  api<void>('/api/me/idle', { method: 'PUT', body: limits });
 
 export async function logout() {
   await api<void>('/api/auth/logout', { method: 'POST' });

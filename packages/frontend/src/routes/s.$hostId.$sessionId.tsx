@@ -15,6 +15,7 @@ import {
   UiDialog,
   useActiveBranch,
   useSessionStream,
+  useWarmUp,
   WorkingBar,
 } from '#/components/session';
 import { sessionPath } from '#/lib/api';
@@ -45,6 +46,7 @@ function RouteComponent() {
   );
   const [drawer, setDrawer] = useState(false);
   const forkable = canDrive && stream.state?.daemon && stream.state.connected;
+  const starting = useWarmUp(base, stream.state, canDrive);
   const branch = useActiveBranch(stream);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the stream mutates; version marks changes
   const prompts = useMemo(
@@ -93,6 +95,7 @@ function RouteComponent() {
                 summary={summary}
                 state={stream.state}
                 open={stream.open}
+                starting={starting}
                 onInspect={() => setDrawer(true)}
               />
               <div className="flex-1">

@@ -8,4 +8,5 @@ export * from './SessionInspector';
 export * from './Transcript';
 export * from './UiDialog';
 export * from './useSessionStream';
+export * from './useWarmUp';
 export * from './WorkingBar';

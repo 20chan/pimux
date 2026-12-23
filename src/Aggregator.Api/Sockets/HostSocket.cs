@@ -172,6 +172,7 @@ public static class HostSocket {
           var seq = await Entry.Insert(userId, sessionId, stored);
           if (seq != null) {
             any = true;
+            HostHub.Get(userId, sessionId)?.Used();
             if (stored.TryGetProperty("message", out var m) && HostHub.Get(userId, sessionId) is { } owner && owner.connection == connection) {
               if (m.TryGetProperty("stopReason", out var stop) && stop.GetString() == "error") {
                 Plugins.Notifier.OnError(owner, m.TryGetProperty("errorMessage", out var em) ? em.GetString() : null, logger);
@@ -202,6 +203,10 @@ public static class HostSocket {
           branch = reported.branch?[..Math.Min(reported.branch.Length, 200)],
         };
         Plugins.Notifier.OnState(live, previous, logger);
+        HostHub.KeepBranch(userId, sessionId, live.state.branch);
+        if (live.state.busy || previous.busy) {
+          live.Used();
+        }
         if (previous.waitingUi != null && live.state.waitingUi == null) {
           live.uiRequest = null;
         }
@@ -323,7 +328,7 @@ public static class HostSocket {
     if (session == null) {
       return;
     }
-    Events.Publish(Events.SessionTopic(userId, sessionId), new SseEvent("state", HostHub.StateJson(live, session.Value).ToJsonString()));
+    Events.Publish(Events.SessionTopic(userId, sessionId), new SseEvent("state", HostHub.StateJson(userId, live, session.Value).ToJsonString()));
     PublishHost(session.Value.hostId, "session", sessionId);
   }
 

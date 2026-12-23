@@ -13,11 +13,14 @@ export function SessionHeader({
   summary,
   state,
   open,
+  starting,
   onInspect,
 }: {
   summary: SessionSummary;
   state: SessionState | null;
   open: boolean;
+  /** pi is being started on it (opened while offline). */
+  starting?: boolean;
   /** Opens the inspector where it isn't docked (below xl). */
   onInspect: () => void;
 }) {
@@ -51,6 +54,9 @@ export function SessionHeader({
           <span className="font-bold truncate min-w-0" title={sessionLabel(s)}>
             {sessionLabel(s)}
           </span>
+          {starting && (
+            <span className="shrink-0 text-muted text-xs">starting pi…</span>
+          )}
           {!open && (
             <span title="reconnecting" className="shrink-0 text-muted">
               <WifiOff size={14} />

@@ -3,6 +3,7 @@ import { Page } from '@pi-aggregator/design/layouts';
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { meQueryOptions } from '#/components/queries';
+import { IdleBox } from '#/components/settings/IdleBox';
 import { NotificationsBox } from '#/components/settings/NotificationsBox';
 import { PasswordBox } from '#/components/settings/PasswordBox';
 import { StorageBox } from '#/components/settings/StorageBox';
@@ -41,6 +42,7 @@ function RouteComponent() {
       </Box>
       {me.password && <PasswordBox />}
       <NotificationsBox />
+      <IdleBox limits={me.idle} />
       <WidgetsBox />
       <StorageBox />
     </Page>

@@ -121,7 +121,20 @@ public class AuthController(IWebHostEnvironment environment): Controller {
     var u = user.Value;
     // Whether the settings page offers a password change.
     var password = await Aggregator.User.GetPasswordHash(u.id) != null && !Auth.IsEnvUser(u);
-    return Ok(new { u.id, u.name, u.email, u.role, password });
+    return Ok(new { u.id, u.name, u.email, u.role, password, idle = await Aggregator.User.GetIdle(u.id) });
+  }
+
+  public record IdleRequest(int warmMinutes, int idleMinutes, int maxIdle);
+
+  // When pi that the host daemon runs for this account are stopped once idle (IdleStop).
+  [Authorize]
+  [HttpPut("me/idle")]
+  public async Task<IActionResult> SetIdle([FromBody] IdleRequest req) {
+    if (req.warmMinutes is < 0 or > 1440 || req.idleMinutes is < 0 or > 1440 || req.maxIdle is < 0 or > 50) {
+      return BadRequest(new { error = "minutes are 0 to 1440, idle sessions 0 to 50" });
+    }
+    await Aggregator.User.SetIdle(HttpContext.User.UserId(), new(req.warmMinutes, req.idleMinutes, req.maxIdle));
+    return NoContent();
   }
 
   public record PasswordChange([Required] string current, [Required] string next);

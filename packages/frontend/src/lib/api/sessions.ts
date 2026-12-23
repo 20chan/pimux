@@ -132,6 +132,10 @@ export const fetchHostFile = (base: string, path: string) =>
 export const stopSession = (base: string) =>
   api<void>(`${base}/stop`, { method: 'POST' });
 
+/** Starts pi on an offline session that is open, before anything is sent; resolves once it runs. */
+export const warmSession = (base: string) =>
+  api<void>(`${base}/warm`, { method: 'POST' });
+
 export const forkSession = (base: string, entryId: string) =>
   api<SpawnResult>(`${base}/fork`, { method: 'POST', body: { entryId } });
 

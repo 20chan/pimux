@@ -22,6 +22,14 @@ public class LiveSession(string userId, Session info, HostConnection connection,
   public JsonElement? uiRequest;
   // Start of the latest assistant reply: the body of the "done" notification.
   public string? lastReply;
+  // For IdleStop: last work, prompt or open page; warm: only started by opening its page, nothing sent since.
+  public DateTime usedAt = DateTime.UtcNow;
+  public bool warm;
+
+  public void Used() {
+    usedAt = DateTime.UtcNow;
+    warm = false;
+  }
 }
 
 public static class HostHub {
@@ -99,6 +107,19 @@ public static class HostHub {
 
   public static LiveSession? Get(string userId, string sessionId) => sessions.GetValueOrDefault(Key(userId, sessionId));
 
+  public static ICollection<LiveSession> All => sessions.Values;
+
+  // Last known of a session whose pi stopped, shown until it runs again: its branch, and its commands (the complete
+  // endpoint's list for an empty query). Memory only: lost on restart, then known again once it runs.
+  static readonly ConcurrentDictionary<string, string?> lastBranch = new();
+  static readonly ConcurrentDictionary<string, string> lastCommands = new();
+
+  public static void KeepBranch(string userId, string sessionId, string? branch) => lastBranch[Key(userId, sessionId)] = branch;
+
+  public static void KeepCommands(string userId, string sessionId, string json) => lastCommands[Key(userId, sessionId)] = json;
+
+  public static string? LastCommands(string userId, string sessionId) => lastCommands.GetValueOrDefault(Key(userId, sessionId));
+
   public static LiveSession Require(string userId, string sessionId) =>
     Get(userId, sessionId) ?? throw new HttpError(409, "session is not connected");
 
@@ -123,7 +144,7 @@ public static class HostHub {
     }
   }
 
-  public static JsonObject StateJson(LiveSession? live, Session session) => new() {
+  public static JsonObject StateJson(string userId, LiveSession? live, Session session) => new() {
     ["connected"] = live != null,
     ["readOnly"] = live?.readOnly ?? session.parentSessionId != null,
     ["live"] = live == null ? null : JsonSerializer.SerializeToNode(live.state),
@@ -135,7 +156,7 @@ public static class HostHub {
     ["leafId"] = session.leafId,
     ["daemon"] = live?.connection.managedBy != null,
     ["uiRequest"] = live?.uiRequest == null ? null : JsonNode.Parse(live.uiRequest.Value.GetRawText()),
-    ["branch"] = live?.state.branch,
+    ["branch"] = live != null ? live.state.branch : lastBranch.GetValueOrDefault(Key(userId, session.id)),
     ["statuses"] = live == null ? null
       : JsonSerializer.SerializeToNode(live.state.statuses ?? rpcStatuses.GetValueOrDefault(Key(live.userId, session.id))),
   };

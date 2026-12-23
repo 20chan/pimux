@@ -136,10 +136,12 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.UseMiddleware<CsrfHeader>();
 
+IdleStop.Init(app.Logger);
 app.Services.UseScheduler(scheduler => {
   scheduler.Schedule(Crypto.EvictIdleDeks).EveryFiveMinutes();
   scheduler.ScheduleAsync(PairingCode.DeleteExpired).Hourly();
   scheduler.ScheduleAsync(RetentionJob.Run).DailyAtHour(4).PreventOverlapping("retention");
+  scheduler.ScheduleAsync(IdleStop.Sweep).EveryMinute().PreventOverlapping("idle-stop");
 });
 
 app.MapControllers();

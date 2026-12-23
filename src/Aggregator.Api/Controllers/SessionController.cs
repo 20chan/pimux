@@ -83,7 +83,7 @@ public class SessionController: Controller {
         maxSeq = entry.seq;
       }
       var live = HostHub.Get(host.userId, session.id);
-      await Sockets.Events.Write(HttpContext, new SseEvent("state", HostHub.StateJson(live, live?.info ?? session).ToJsonString()));
+      await Sockets.Events.Write(HttpContext, new SseEvent("state", HostHub.StateJson(host.userId, live, live?.info ?? session).ToJsonString()));
       await Response.Body.FlushAsync();
 
       // Entries published while the backlog was read would otherwise arrive twice.
@@ -176,6 +176,19 @@ public class SessionController: Controller {
       ["deliverAs"] = req.deliverAs,
     });
     return Content(result.ValueKind == JsonValueKind.Undefined ? "null" : result.GetRawText(), "application/json");
+  }
+
+  // The web opened an offline session: pi starts on it (as a prompt would) so its commands and footer are there before
+  // anything is sent. Subagent sessions and machines without a daemon stay as they are; a terminal pi that may have the
+  // file open refuses it (409), as for a prompt without force.
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/warm")]
+  public async Task<IActionResult> Warm(string hostId, string sessionId) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    if (session.parentSessionId != null || (HostHub.Get(host.userId, session.id) == null && HostHub.Daemon(host.id) == null)) {
+      return NoContent();
+    }
+    await Revive.Live(host, session, HttpContext.User.UserId(), false, warm: true);
+    return NoContent();
   }
 
   // Like the TUI's dequeue: pi drops its queued prompts and returns them for editing. Daemon sessions only.
@@ -326,7 +339,7 @@ public class SessionController: Controller {
         var message = Message();
         message["sessionId"] = session.id;
         var result = await live.connection.Request(message, TimeSpan.FromSeconds(15));
-        return kind == "file" ? Content(result.GetRawText(), "application/json") : Commands(result, null);
+        return kind == "file" ? Content(result.GetRawText(), "application/json") : Commands(result, null, host, session, query);
       } catch (HttpError e) when (Old(e)) {
         // an older plugin in that pi: the daemon below
       }
@@ -348,21 +361,30 @@ public class SessionController: Controller {
       try {
         var message = Message();
         message["sessionId"] = session.id;
-        return Commands(await daemon.Request(message, TimeSpan.FromSeconds(15)), null);
+        return Commands(await daemon.Request(message, TimeSpan.FromSeconds(15)), null, host, session, query);
       } catch (HttpError) {
         // an older daemon, or another one runs it
       }
+    }
+    // Offline: the list it had when it last ran.
+    if (live == null && query == "" && HostHub.LastCommands(host.userId, session.id) is { } kept) {
+      return Content(kept, "application/json");
     }
     return Commands(null, live == null
       ? "pi isn't running for this session: its commands show once it runs (send a prompt to start it)"
       : "this session's pi runs an older pimux plugin: /reload it to list its commands here");
   }
 
-  ContentResult Commands(JsonElement? commands, string? note) =>
-    Content(new JsonObject {
+  ContentResult Commands(JsonElement? commands, string? note, Host? host = null, Session? session = null, string? query = null) {
+    var json = new JsonObject {
       ["commands"] = commands is { ValueKind: JsonValueKind.Array } c ? JsonNode.Parse(c.GetRawText()) : new JsonArray(),
       ["note"] = note,
-    }.ToJsonString(), "application/json");
+    }.ToJsonString();
+    if (host is { } h && session is { } kept && query == "") {
+      HostHub.KeepCommands(h.userId, kept.id, json);
+    }
+    return Content(json, "application/json");
+  }
 
   [HttpGet("hosts/{hostId}/sessions/{sessionId}/models")]
   public async Task<IActionResult> Models(string hostId, string sessionId) {
@@ -548,7 +570,7 @@ public class SessionController: Controller {
   }
 
   static JsonObject Summary(Host host, Session session, string access, Session.Stats stats) {
-    var summary = HostHub.StateJson(HostHub.Get(host.userId, session.id), session);
+    var summary = HostHub.StateJson(host.userId, HostHub.Get(host.userId, session.id), session);
     summary["access"] = access;
     summary["prompts"] = stats.prompts;
     summary["activeMs"] = stats.activeMs;
