@@ -61,6 +61,7 @@ public static partial class WidgetFrame {
   const defaults = document.createElement("style");
   defaults.textContent = `:where(:root) { --pi-bg: #e7e2db; --pi-fg: #1f1d1a; --pi-muted: #837d73; --pi-red: #a93e41; --pi-green: #247424; --pi-yellow: #7f6109; --pi-blue: #3b6399; --pi-magenta: #654988; --pi-cyan: #306a69; --pi-font: ui-monospace, Menlo, Consolas, monospace; --pi-mono: var(--pi-font); --pi-line: color-mix(in srgb, var(--pi-muted) 35%, transparent); --pi-hover: color-mix(in srgb, var(--pi-fg) 5%, transparent); --pi-selected: color-mix(in srgb, var(--pi-fg) 9%, transparent); background: var(--pi-bg); color: var(--pi-fg); font: 13px/1.5 var(--pi-font) }
 :where(body) { margin: 0; padding: 8px 12px }
+:where(*) { scrollbar-color: var(--pi-muted) var(--pi-bg) }
 :where(h1, h2, h3, h4) { font-size: 14px; font-weight: 700; margin: 10px 0 6px }
 :where(h1) { font-size: 16px }
 :where(a) { color: inherit; text-decoration-color: var(--pi-muted) }

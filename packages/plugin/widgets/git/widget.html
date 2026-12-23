@@ -11,7 +11,11 @@
   body { padding: 0 }
   button { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; color: inherit }
   button:hover:not(:disabled) { background: none; color: inherit }
-  .app { display: grid; grid-template-columns: minmax(220px, 34%) minmax(0, 1fr); height: 100vh }
+  /* Only the history until a commit is picked; then the history and its diff side by side. */
+  .app { display: grid; grid-template-columns: minmax(0, 1fr); height: 100vh }
+  .app.picked { grid-template-columns: minmax(220px, 34%) minmax(0, 1fr) }
+  .app:not(.picked) .main { display: none }
+  .app:not(.picked) .side { border-right: 0 }
   .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--pi-line) }
   .bar { display: flex; align-items: center; gap: 8px; padding: 0 var(--x); height: 32px; border-bottom: 1px solid var(--pi-line); flex-shrink: 0 }
   .branch { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -53,8 +57,8 @@
   .empty { color: var(--pi-muted); padding: 24px; text-align: center }
   .error { color: var(--pi-red); padding: 10px var(--x) }
   @media (max-width: 640px) {
-    .app { grid-template-columns: minmax(0, 1fr) }
-    .app.reading .side { display: none } .app:not(.reading) .main { display: none }
+    .app.picked { grid-template-columns: minmax(0, 1fr) }
+    .app.picked .side { display: none }
     .app .back { display: block } .app .side { border-right: 0 }
   }
 </style>
@@ -64,7 +68,7 @@
     <div class="list" id="list"></div>
   </aside>
   <section class="main">
-    <div class="head" id="head"><div class="empty">Pick a commit to see its changes.</div></div>
+    <div class="head" id="head"></div>
     <div class="diff" id="diff"></div>
   </section>
 </div>
@@ -178,14 +182,25 @@
 
   const fail = (where, e) => { set(where, el("div", { class: "error", text: String(e?.message || e) })); };
 
-  // `open`: show the diff (a narrow screen switches from the list to it); the first pick on load only marks it.
-  async function select(key, open = true) {
+  // A click shows a commit's diff; clicking it again (or "‹ History" on a phone) closes it.
+  function select(key) {
+    if (selected === key) close(); else show(key);
+  }
+
+  function close() {
+    selected = null;
+    pi.presence.set(null);
+    $("app").classList.remove("picked");
+    renderList();
+  }
+
+  async function show(key) {
     selected = key;
     pi.presence.set({ viewing: key });
     renderList();
-    if (open) $("app").classList.add("reading");
+    $("app").classList.add("picked");
     const head = $("head");
-    const back = el("button", { class: "back", text: "‹ History", onclick: () => $("app").classList.remove("reading") });
+    const back = el("button", { class: "back", text: "‹ History", onclick: close });
     set(head, back, el("div", { class: "meta", text: "Loading…" }));
     $("diff").replaceChildren();
     try {
@@ -224,11 +239,9 @@
       $("track").textContent = (status.branch.split("...")[1] || "").replace(/^\S+\s*/, "") || "";
     } catch { status = null; }
     await load(0);
-    const first = status?.files.length ? "working" : commits[0]?.hash;
-    if (!selected && first) select(first, false);
   }
 
-  $("refresh").onclick = () => { refresh(); if (selected) select(selected, $("app").classList.contains("reading")); };
+  $("refresh").onclick = () => { refresh(); if (selected) show(selected); };
   pi.presence.watch((list) => { people = list; renderList(); });
   refresh();
 </script>
