@@ -70,7 +70,7 @@ export function Transcript({
   const lastSeq = branch.at(-1)?.seq ?? 0;
   const notesAfter = new Map<number, Note[]>();
   for (const note of stream.notes) {
-    const at = note.afterSeq >= lastSeq ? lastSeq : note.afterSeq;
+    const at = Math.min(note.afterSeq, lastSeq);
     notesAfter.set(at, [...(notesAfter.get(at) ?? []), note]);
   }
 

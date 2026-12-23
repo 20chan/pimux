@@ -1017,10 +1017,10 @@ try {
         }
         assert.deepEqual(
           (
-            page.events.find((e) => e.event === 'notify')?.data as {
-              level: string;
-            }
-          ).level,
+            page.events.find((e) => e.event === 'notify')?.data as
+              | { level: string }
+              | undefined
+          )?.level,
           'info',
         );
       } finally {
