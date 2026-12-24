@@ -10,6 +10,7 @@ import { formatBytes, formatDateShortTime, homePath } from '#/lib/utils';
 import { sessionQueryOptions, sessionWidgetsQueryOptions } from '../queries';
 import { WidgetCard, WidgetsTab } from '../widgets';
 import { ArtifactsPanel } from './ArtifactsPanel';
+import { McpSection } from './McpSection';
 import { NameEditor } from './NameEditor';
 import { PromptList } from './PromptList';
 import { SessionControls } from './SessionControls';
@@ -300,7 +301,20 @@ export function SessionInspector(props: SessionInspectorProps) {
             <ArtifactsPanel />
           </div>
         )}
-        {shown === 'info' && <Info {...props} />}
+        {shown === 'info' && (
+          <>
+            <Info {...props} />
+            {!(props.state ?? props.summary).readOnly && (
+              <div className="pt-2">
+                <McpSection
+                  base={props.base}
+                  access={props.access}
+                  connected={Boolean(props.state?.connected)}
+                />
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );

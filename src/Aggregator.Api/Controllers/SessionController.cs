@@ -410,6 +410,60 @@ public class SessionController: Controller {
     return NoContent();
   }
 
+  // The session's MCP servers, as pi's /mcp shows them: asked of its running pi.
+  [HttpGet("hosts/{hostId}/sessions/{sessionId}/mcp")]
+  public async Task<IActionResult> Mcp(string hostId, string sessionId) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.READ);
+    var live = HostHub.Get(host.userId, session.id) is { readOnly: false } l ? l
+      : throw new HttpError(409, "pi isn't running for this session: its MCP servers show once it runs");
+    return Content((await McpRequest(live, new JsonObject { ["op"] = "status" })).GetRawText(), "application/json");
+  }
+
+  public record McpChange([Required] string op, string? server, bool? enabled, string? exposure);
+
+  // reconnect, login, logout: pi's own /mcp in that pi (prompt access). enabled, exposure: the machine's mcp.json, and
+  // restart: a daemon-run pi started again to apply them (owner).
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/mcp")]
+  public async Task<IActionResult> ChangeMcp(string hostId, string sessionId, [FromBody] McpChange req) {
+    if (req.op is not ("reconnect" or "login" or "logout" or "enabled" or "exposure" or "restart")) {
+      return BadRequest(new { error = "op is reconnect, login, logout, enabled, exposure or restart" });
+    }
+    var owner = req.op is "enabled" or "exposure" or "restart";
+    var (host, session) = await Resolve(hostId, sessionId, owner ? Access.OWNER : Access.DRIVE);
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, $"mcp.{req.op}{(req.server == null ? "" : $" {req.server}")}");
+    if (req.op == "restart") {
+      // pi writes a session to disk with its first prompt: before that, stopping it would lose it.
+      if ((await Session.PromptStats(host.userId, session.id)).GetValueOrDefault(session.id).prompts == 0) {
+        throw new HttpError(409, "nothing was sent in this session yet, so pi hasn't saved it and can't start it again; a new session gets the change");
+      }
+      await RequireManaged(host, session).Request(new JsonObject { ["type"] = "stop", ["sessionId"] = session.id });
+      for (var i = 0; i < 80 && HostHub.Get(host.userId, session.id) != null; i++) {
+        await Task.Delay(250);
+      }
+      await Revive.Live(host, session, HttpContext.User.UserId(), false);
+      return Ok(new { output = "pi started again" });
+    }
+    var live = HostHub.RequireDrivable(host.userId, session.id);
+    var message = new JsonObject { ["op"] = req.op, ["server"] = req.server };
+    if (req.enabled != null) {
+      message["enabled"] = req.enabled;
+    }
+    if (req.exposure != null) {
+      message["exposure"] = req.exposure;
+    }
+    return Content((await McpRequest(live, message)).GetRawText(), "application/json");
+  }
+
+  static async Task<JsonElement> McpRequest(LiveSession live, JsonObject message) {
+    message["type"] = "mcp";
+    message["sessionId"] = live.info.id;
+    try {
+      return await live.connection.Request(message, TimeSpan.FromSeconds(45));
+    } catch (HttpError e) when (e.Message.StartsWith("unsupported command")) {
+      throw new HttpError(409, "this session's pi runs an older pimux plugin: /reload it to see its MCP servers here");
+    }
+  }
+
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/stop")]
   public async Task<IActionResult> Stop(string hostId, string sessionId) {
     var (host, session) = await Resolve(hostId, sessionId, Access.OWNER);

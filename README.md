@@ -39,6 +39,8 @@ to cover everything you want too, it may save you some time.
 - **Drive from the web**: send prompts, steer a running turn, queue follow-ups and edit or
   reorder them. Web and terminal share pi's own queue, so both stay in sync. Switch model or
   thinking level, compact, rename (the same name as pi's `/name`), and answer extension dialogs.
+  The info tab lists the session's MCP servers like pi's `/mcp` (state, tools, errors), and reconnects,
+  signs in or out, turns them on or off and changes their exposure.
   The session's header shows its folder, git branch, model and thinking level (and **fast** while
   [`@pi-plugins/fast-mode`](https://www.npmjs.com/package/@pi-plugins/fast-mode) applies), and the
   line under the prompt what its extensions show in pi's footer (`ctx.ui.setStatus`, colors

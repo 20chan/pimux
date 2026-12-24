@@ -221,6 +221,19 @@ export type ServerMessage =
       kind: 'file' | 'command';
       query: string;
     }
+  /**
+   * The session's MCP servers, as pi's `/mcp`: `status` lists them; `reconnect`, `login`, `logout` run `/mcp <op>
+   * <server>` in that pi; `enabled` and `exposure` save to the mcp.json that defines the server (applied on reload).
+   */
+  | {
+      type: 'mcp';
+      reqId: string;
+      sessionId: string;
+      op: 'status' | 'reconnect' | 'login' | 'logout' | 'enabled' | 'exposure';
+      server?: string;
+      enabled?: boolean;
+      exposure?: string;
+    }
   /** A file attached to a web prompt, written on the machine for the agent to read (base64 `data`). Result: `{ path }`. */
   | {
       type: 'writeAttachment';

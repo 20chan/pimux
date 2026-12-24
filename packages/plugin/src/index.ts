@@ -22,6 +22,16 @@ import {
 import { Connection, type ConnectionStatus } from './connection.ts';
 import { FooterInfo } from './footer.ts';
 import { git } from './git.ts';
+import {
+  checkExposure,
+  describe,
+  type McpServerInfo,
+  mcpConfig,
+  parseStatus,
+  SERVER_NAME,
+  saveServer,
+  toolPrefix,
+} from './mcp.ts';
 import { Mirror } from './mirror.ts';
 import { registerWidgetTools } from './widget-tools.ts';
 import {
@@ -182,13 +192,15 @@ class Runtime {
             ? message.kind === 'file'
               ? await completeFiles(this.ctx.cwd, message.query)
               : completeCommands(this.pi.getCommands(), message.query)
-            : message.type === 'writeAttachment'
-              ? await writeAttachment(
-                  message.sessionId,
-                  message.name,
-                  message.data,
-                )
-              : await this.mirror.handle(message);
+            : message.type === 'mcp'
+              ? await this.mcp(message)
+              : message.type === 'writeAttachment'
+                ? await writeAttachment(
+                    message.sessionId,
+                    message.name,
+                    message.data,
+                  )
+                : await this.mirror.handle(message);
       this.connection.send({
         type: 'result',
         reqId: message.reqId,
@@ -203,6 +215,99 @@ class Runtime {
         error: e instanceof Error ? e.message : String(e),
       });
     }
+  }
+
+  /** A change saved to mcp.json that this pi applies only after /reload (or, run by the daemon, a restart). */
+  private mcpPending = false;
+
+  private async mcp(message: Extract<ServerMessage, { type: 'mcp' }>) {
+    const hasMcp = this.pi.getCommands().some((c) => c.name === 'mcp');
+    const configured = await mcpConfig(
+      agentDir(),
+      this.ctx.cwd,
+      this.ctx.isProjectTrusted(),
+    );
+    const run = (command: string) => () =>
+      void this.pi.sendUserMessage(command, { expandPromptTemplates: true });
+    if (message.op === 'status') {
+      // In its terminal UI, `/mcp` opens pi's own menu there: states come from the tools each server gave this pi.
+      const exact = hasMcp && this.ctx.mode !== 'tui';
+      const text = exact
+        ? await this.footer.nextNotify(run('/mcp'), 10_000)
+        : null;
+      const status = text === null ? null : parseStatus(text);
+      const tools = this.pi.getAllTools().map((t) => t.name);
+      const names = new Set([
+        ...configured.keys(),
+        ...(status?.states.keys() ?? []),
+      ]);
+      const servers: McpServerInfo[] = [...names].map((name) => {
+        const config = configured.get(name);
+        const live = status?.states.get(name);
+        const base = config
+          ? describe(name, config)
+          : // Registered by an extension, not in a file: what /mcp says of it.
+            {
+              name,
+              kind: 'stdio' as const,
+              transport: 'registered by an extension',
+              source: 'user' as const,
+              exposure: 'codemode' as const,
+              enabled: true,
+            };
+        return {
+          ...base,
+          // What is saved (a change waits for a restart); pi's own view for a server only it knows.
+          enabled: config ? base.enabled : (live?.enabled ?? true),
+          state: live?.state,
+          error: live?.error,
+          tools: live
+            ? live.tools
+            : tools.filter((t) => t.startsWith(toolPrefix(name))).length,
+        };
+      });
+      return {
+        exact: status !== null,
+        servers,
+        errors: status?.errors ?? [],
+        pending: this.mcpPending,
+        daemon: Boolean(process.env.PI_AGG_DAEMON),
+      };
+    }
+    const name = message.server ?? '';
+    if (!SERVER_NAME.test(name)) {
+      throw new Error('no such MCP server');
+    }
+    if (message.op === 'enabled' || message.op === 'exposure') {
+      const config = configured.get(name);
+      if (!config) {
+        throw new Error(`${name} is not in an mcp.json here`);
+      }
+      await saveServer(
+        config.file,
+        name,
+        message.op === 'enabled'
+          ? { enabled: message.enabled === true }
+          : { exposure: checkExposure(message.exposure) },
+      );
+      this.mcpPending = true;
+      return { output: `saved to ${config.file}` };
+    }
+    if (!hasMcp) {
+      throw new Error(
+        "this pi has no MCP support (pi's built-in MCP extension is off)",
+      );
+    }
+    // Sign-in waits on the browser: its first notice (where to go, or that it started) is enough.
+    const output = await this.footer.nextNotify(
+      run(`/mcp ${message.op} ${name}`),
+      message.op === 'login' ? 5_000 : 30_000,
+    );
+    return {
+      output:
+        output ??
+        (message.op === 'login' ? 'sign-in started on the machine' : ''),
+    };
   }
 
   private showStatus(status: ConnectionStatus | undefined) {

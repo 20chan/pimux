@@ -885,6 +885,9 @@ try {
         '-ns',
         '-e',
         join(REPO, 'packages/plugin/test/e2e/fake-provider.ts'),
+        // pi's MCP support, which -ne leaves out (the MCP step below).
+        '-e',
+        'builtin:mcp',
         '--model',
         'fake/echo',
       ],
@@ -2369,6 +2372,165 @@ try {
         } else {
           await writeFile(settingsFile, original);
         }
+      }
+    },
+  );
+
+  await step(
+    "a session's MCP servers, as pi's /mcp: state from pi, reconnect, on/off and exposure saved to mcp.json, restart",
+    async () => {
+      const { readFile, rm, writeFile } = await import('node:fs/promises');
+      const mcpFile = join(dirs?.agentDir as string, 'mcp.json');
+      await writeFile(
+        mcpFile,
+        JSON.stringify({
+          mcpServers: {
+            fake: {
+              command: process.execPath,
+              args: [join(REPO, 'packages/plugin/test/e2e/fake-mcp.ts')],
+            },
+            broken: { command: '/definitely/missing-mcp-server' },
+          },
+        }),
+      );
+      try {
+        // pi reads mcp.json when it starts: a new session.
+        const { sessionId } = await web.req<{ sessionId: string }>(
+          'POST',
+          `/api/hosts/${hostId()}/spawn`,
+          { cwd: dirs?.cwd },
+        );
+        const mcpBase = `/api/hosts/${hostId()}/sessions/${sessionId}/mcp`;
+        type Server = {
+          name: string;
+          state?: string;
+          tools: number;
+          enabled: boolean;
+          exposure: string;
+          error?: string;
+        };
+        type Status = {
+          exact: boolean;
+          servers: Server[];
+          pending: boolean;
+          daemon: boolean;
+        };
+        const status = () => web.req<Status>('GET', mcpBase);
+        const settled = await waitFor(
+          'servers settled',
+          async () => {
+            const s = await status().catch(() => null);
+            const byName = new Map(s?.servers.map((x) => [x.name, x]));
+            return (
+              byName.get('fake')?.state === 'connected' &&
+              byName.get('broken')?.state === 'failed' &&
+              s
+            );
+          },
+          40_000,
+        );
+        assert.equal(
+          settled.exact,
+          true,
+          'a daemon-run pi reports its own state',
+        );
+        assert.equal(settled.daemon, true);
+        const fake = settled.servers.find((x) => x.name === 'fake');
+        assert.equal(fake?.tools, 1);
+        assert.equal(fake?.exposure, 'codemode');
+        assert.ok(settled.servers.find((x) => x.name === 'broken')?.error);
+        // Asking for the state shows nothing in the transcript.
+        const entries = await web.req<EntryRow[]>(
+          'GET',
+          `/api/hosts/${hostId()}/sessions/${sessionId}/entries`,
+        );
+        assert.ok(!entries.some((e) => JSON.stringify(e).includes('/mcp')));
+
+        const reconnected = await web.req<{ output: string }>('POST', mcpBase, {
+          op: 'reconnect',
+          server: 'fake',
+        });
+        assert.match(reconnected.output, /fake/);
+
+        await web.req('POST', mcpBase, {
+          op: 'enabled',
+          server: 'broken',
+          enabled: false,
+        });
+        await web.req('POST', mcpBase, {
+          op: 'exposure',
+          server: 'fake',
+          exposure: 'direct',
+        });
+        const saved = JSON.parse(await readFile(mcpFile, 'utf8')).mcpServers;
+        assert.equal(saved.broken.enabled, false);
+        assert.equal(saved.fake.exposure, 'direct');
+        assert.equal(
+          saved.fake.command,
+          process.execPath,
+          'the rest of the entry is kept',
+        );
+        assert.equal((await status()).pending, true);
+        await assert.rejects(
+          web.req('POST', mcpBase, {
+            op: 'exposure',
+            server: 'fake',
+            exposure: 'everywhere',
+          }),
+          /exposure is/,
+        );
+        await assert.rejects(
+          web.req('POST', mcpBase, { op: 'reconnect', server: '../x' }),
+          /no such MCP server/,
+        );
+
+        // Started again, pi applies them; not before pi saved the session (its first prompt).
+        await assert.rejects(
+          web.req('POST', mcpBase, { op: 'restart' }),
+          /nothing was sent/,
+        );
+        await web.req(
+          'POST',
+          `/api/hosts/${hostId()}/sessions/${sessionId}/prompt`,
+          {
+            text: 'hello mcp',
+            deliverAs: 'steer',
+          },
+        );
+        await waitFor('mcp session reply', async () =>
+          (await managedTexts(sessionId)).some(
+            ([, , t]) => t === 'echo: hello mcp',
+          ),
+        );
+        await web.req('POST', mcpBase, { op: 'restart' });
+        const applied = await waitFor(
+          'applied after the restart',
+          async () => {
+            const s = await status().catch(() => null);
+            const byName = new Map(s?.servers.map((x) => [x.name, x]));
+            return (
+              byName.get('fake')?.state === 'connected' &&
+              byName.get('broken')?.enabled === false &&
+              s
+            );
+          },
+          40_000,
+        );
+        assert.equal(applied.pending, false);
+        assert.equal(
+          applied.servers.find((x) => x.name === 'fake')?.exposure,
+          'direct',
+        );
+        await assert.rejects(
+          bob.req('POST', mcpBase, { op: 'restart' }),
+          /403|404/,
+        );
+        await web.req(
+          'POST',
+          `/api/hosts/${hostId()}/sessions/${sessionId}/stop`,
+        );
+      } finally {
+        await rm(mcpFile, { force: true });
       }
     },
   );

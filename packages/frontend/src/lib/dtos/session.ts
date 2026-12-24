@@ -116,3 +116,35 @@ export interface PiMessage {
   // summaries
   summary?: string;
 }
+
+/** One MCP server of a session's pi, as pi's `/mcp` lists it. */
+export interface McpServer {
+  name: string;
+  kind: 'stdio' | 'http';
+  /** Its URL, or its command line. */
+  transport: string;
+  /** Which mcp.json defines it: the user's or the project's. */
+  source: 'user' | 'project';
+  exposure: 'codemode' | 'deferred' | 'direct' | 'hidden';
+  enabled: boolean;
+  /** pi's connection state; absent where only the tools tell (a terminal pi). */
+  state?: 'connected' | 'connecting' | 'needs-auth' | 'failed' | 'disconnected';
+  /** Tools it gave this pi. */
+  tools: number;
+  resources?: boolean;
+  error?: string;
+  /** An HTTP server signing in with OAuth. */
+  oauth?: boolean;
+}
+
+export interface McpStatus {
+  /** States from pi itself (a daemon-run pi); false: from its config and tools (a terminal pi). */
+  exact: boolean;
+  servers: McpServer[];
+  /** Invalid entries in mcp.json, as pi reports them. */
+  errors: string[];
+  /** A change was saved that this pi applies only after /reload (terminal) or a restart (daemon). */
+  pending: boolean;
+  /** The host daemon runs this pi: pimux can start it again to apply a change. */
+  daemon: boolean;
+}

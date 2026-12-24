@@ -41,12 +41,22 @@ export class FooterInfo {
   private readonly cwd: string;
 
   private unhook: () => void = () => {};
+  private waiting: ((message: string) => void) | null = null;
 
   /** onNotify: every `ctx.ui.notify` in this pi, any extension's (they share one ui object). */
   constructor(ctx: ExtensionContext, onNotify?: Sink) {
     this.cwd = ctx.cwd;
     if (onNotify) {
-      this.hookNotify(ctx, onNotify);
+      this.hookNotify(ctx, (message, level) => {
+        // A notice something here asked for (`nextNotify`) is its answer, not news for the transcript.
+        const waiting = this.waiting;
+        if (waiting) {
+          this.waiting = null;
+          waiting(message);
+        } else {
+          onNotify(message, level);
+        }
+      });
     }
     // shortcut: restoring the built-in footer drops another extension's custom footer, if one set it before us.
     try {
@@ -65,6 +75,24 @@ export class FooterInfo {
 
   get statuses() {
     return this.statusMap ? clipStatuses(this.statusMap) : undefined;
+  }
+
+  /** Runs `run` and answers the next notice shown (within `ms`), e.g. a command's output; null when none came. */
+  nextNotify(run: () => void, ms: number): Promise<string | null> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (this.waiting === done) {
+          this.waiting = null;
+        }
+        resolve(null);
+      }, ms);
+      const done = (message: string) => {
+        clearTimeout(timer);
+        resolve(message);
+      };
+      this.waiting = done;
+      run();
+    });
   }
 
   get fast() {

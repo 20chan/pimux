@@ -5,7 +5,7 @@ import type {
   SpawnResult,
   UiResponse,
 } from '@pi-aggregator/protocol';
-import type { SessionSummary } from '../dtos';
+import type { McpServer, McpStatus, SessionSummary } from '../dtos';
 import { api } from './http';
 
 export const fetchSessions = () => api<SessionSummary[]>('/api/sessions');
@@ -159,3 +159,15 @@ export async function waitForSession(hostId: string, sessionId: string) {
 
 export const setSessionInbox = (base: string, inbox: 'open' | 'replies') =>
   api<void>(`${base}/inbox`, { method: 'PUT', body: { inbox } });
+
+export const fetchMcp = (base: string) => api<McpStatus>(`${base}/mcp`);
+
+/** reconnect, login, logout run pi's own `/mcp <op> <server>`; enabled and exposure edit the server's mcp.json. */
+export const changeMcp = (
+  base: string,
+  body:
+    | { op: 'reconnect' | 'login' | 'logout'; server: string }
+    | { op: 'enabled'; server: string; enabled: boolean }
+    | { op: 'exposure'; server: string; exposure: McpServer['exposure'] }
+    | { op: 'restart' },
+) => api<{ output?: string }>(`${base}/mcp`, { method: 'POST', body });
