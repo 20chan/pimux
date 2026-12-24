@@ -73,6 +73,8 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
   const placeCaret = useRef<number | null>(null);
   // Up/Down through the history, as pi's editor: any edit ends it.
   const browsing = useRef<Browsing>(NOT_BROWSING);
+  // A prompt brought back from the history shows muted until it is touched (typed in, sent, or left).
+  const [recalled, setRecalled] = useState(false);
   // The text of the prompt on its way, put back if it fails.
   const sent = useRef('');
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs after the text a completion wrote
@@ -114,6 +116,7 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
       sent.current = text;
       setText('');
       browsing.current = NOT_BROWSING;
+      setRecalled(false);
       // pi's built-ins never reach the model as text: some are done here (as the info tab does them), the rest refused.
       const action = attachments.length === 0 ? slashAction(text) : undefined;
       if (action && 'refuse' in action) {
@@ -295,6 +298,7 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
           value={text}
           onChange={(e) => {
             browsing.current = NOT_BROWSING;
+            setRecalled(false);
             setText(e.target.value);
             setCaret(e.target.selectionStart);
           }}
@@ -369,6 +373,7 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
                 );
                 if (step) {
                   browsing.current = step.state;
+                  setRecalled(step.state.index > -1);
                   setText(step.text);
                   setCaret(step.caret);
                   if (step.text === text) {
@@ -400,7 +405,10 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
                 : 'message pi…'
           }
           aria-label="prompt"
-          className="block w-full bg-transparent p-1 resize-none focus:outline-none"
+          className={cn(
+            'block w-full bg-transparent p-1 resize-none focus:outline-none',
+            recalled && 'text-muted',
+          )}
         />
         <div className="flex flex-row flex-wrap items-center justify-end gap-1 px-1 pb-1 text-sm">
           <input
