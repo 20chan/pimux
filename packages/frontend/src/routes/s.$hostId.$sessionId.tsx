@@ -143,12 +143,17 @@ function RouteComponent() {
             />
             <aside className="max-xl:hidden">
               <div className="sticky top-(--header-height) h-[calc(100dvh-var(--header-height))]">
-                <SessionInspector {...inspector} />
+                {/* Its own per session: a pane kept across sessions would keep the last one's scroll and state. */}
+                <SessionInspector key={base} {...inspector} />
               </div>
             </aside>
           </div>
           {drawer && (
-            <InspectorDrawer {...inspector} onClose={() => setDrawer(false)} />
+            <InspectorDrawer
+              key={base}
+              {...inspector}
+              onClose={() => setDrawer(false)}
+            />
           )}
         </ForkContext>
       </AccessContext>

@@ -102,6 +102,7 @@ function RouteComponent() {
           <div className="sticky top-(--header-height) h-[calc(100dvh-var(--header-height))]">
             {selected ? (
               <HostInspector
+                key={selected.id}
                 host={selected}
                 sessions={sessionsOf(selected.id)}
               />
@@ -115,6 +116,7 @@ function RouteComponent() {
       </div>
       {selected && !wide && (
         <HostDrawer
+          key={selected.id}
           host={selected}
           sessions={sessionsOf(selected.id)}
           onClose={close}
