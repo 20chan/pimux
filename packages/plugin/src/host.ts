@@ -27,6 +27,8 @@ import { git } from './git.ts';
 import {
   checkSource,
   listPackages,
+  packageUpdates,
+  piVersionOf,
   runPi,
   setPackageEnabled,
 } from './packages.ts';
@@ -338,13 +340,26 @@ class HostDaemon {
   private async packages(op: string, source?: string) {
     switch (op) {
       case 'list':
-        return { packages: await listPackages(agentDir()) };
+        return {
+          pi: { version: await piVersionOf(this.piBin) },
+          packages: await listPackages(agentDir()),
+        };
+      case 'updates':
+        return { updates: await packageUpdates(agentDir()) };
       case 'install':
         return await runPi(this.piBin, ['install', checkSource(source)]);
       case 'remove':
         return await runPi(this.piBin, ['remove', checkSource(source)]);
       case 'update':
-        return await runPi(this.piBin, ['update', '--extensions']);
+        return await runPi(
+          this.piBin,
+          source ? ['update', checkSource(source)] : ['update', '--extensions'],
+        );
+      case 'updatePi': {
+        // Sessions already running keep their pi; new ones start the updated one.
+        const result = await runPi(this.piBin, ['update', 'self']);
+        return { ...result, version: await piVersionOf(this.piBin) };
+      }
       case 'enable':
       case 'disable':
         await setPackageEnabled(
@@ -597,11 +612,15 @@ async function main(argv: string[]) {
   }
 
   const processId = await daemonId();
+  const piVersion =
+    (await piVersionOf(
+      process.env.PI_AGG_PI_BIN ?? findPi(process.env.PATH ?? ''),
+    )) ?? 'daemon';
   const daemon = new HostDaemon(
     (d) =>
       new Connection({
         config,
-        piVersion: 'daemon',
+        piVersion,
         daemon: true,
         processId,
         onWelcome: () => d.onWelcome(),

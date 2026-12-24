@@ -2330,6 +2330,38 @@ try {
           bob.req('GET', `/api/hosts/${hostId()}/packages`),
           /403|404/,
         );
+        // Installed: its version where pi puts npm packages; pi's own version, kept for the machines table.
+        const { mkdir } = await import('node:fs/promises');
+        const installed = join(
+          dirs?.agentDir as string,
+          'npm/node_modules/pi-e2e-example',
+        );
+        await mkdir(installed, { recursive: true });
+        await writeFile(
+          join(installed, 'package.json'),
+          JSON.stringify({ name: 'pi-e2e-example', version: '1.2.3' }),
+        );
+        const listed = await web.req<{
+          pi: { version: string };
+          packages: (Pkg & { kind: string; version?: string })[];
+        }>('GET', `/api/hosts/${hostId()}/packages`);
+        assert.match(listed.pi.version, /^\d+\.\d+/);
+        assert.deepEqual(
+          listed.packages.map((p) => [p.kind, p.version]),
+          [['npm', '1.2.3']],
+        );
+        const host = (
+          await web.req<{ id: string; piVersion: string | null }[]>(
+            'GET',
+            '/api/hosts',
+          )
+        ).find((h) => h.id === hostId());
+        assert.equal(host?.piVersion, listed.pi.version);
+        // Offline (PI_OFFLINE) pi checks nothing; the call itself works.
+        assert.deepEqual(
+          await web.req('GET', `/api/hosts/${hostId()}/packages/updates`),
+          { updates: [] },
+        );
       } finally {
         if (original === null) {
           const { rm } = await import('node:fs/promises');

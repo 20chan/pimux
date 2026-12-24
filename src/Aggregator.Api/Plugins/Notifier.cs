@@ -41,7 +41,7 @@ public static class Notifier {
     var host = live.connection.host;
     var label = live.info.name ?? live.info.title ?? live.info.cwd;
     var payload = new WebPush.Payload(
-      $"{what} · {Clip(label, 60)}",
+      $"{what}: {Clip(label, 60)}",
       $"{host.name}: {Clip(body, BODY_CHARS)}",
       $"/s/{host.id}/{live.info.id}",
       live.info.id);

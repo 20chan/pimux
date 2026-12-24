@@ -89,7 +89,7 @@ export function WidgetCard({
             >
               {widget.title ?? widget.name}
             </span>
-            <span className="text-muted shrink-0">· {widget.scope}</span>
+            <span className="text-muted shrink-0">{widget.scope}</span>
           </>
         )}
         {widget.people.length > 0 && (
@@ -97,7 +97,6 @@ export function WidgetCard({
             className="text-muted shrink-0"
             title={[...new Set(widget.people.map((p) => p.name))].join(', ')}
           >
-            {titled && '· '}
             {new Set(widget.people.map((p) => p.person)).size} open
           </span>
         )}
@@ -106,7 +105,7 @@ export function WidgetCard({
             className="text-red shrink-0"
             title={errors.slice(-10).join('\n')}
           >
-            · {errors.length} {errors.length === 1 ? 'error' : 'errors'}
+            {errors.length} {errors.length === 1 ? 'error' : 'errors'}
           </span>
         )}
         <span className="ml-auto flex flex-row items-center shrink-0">

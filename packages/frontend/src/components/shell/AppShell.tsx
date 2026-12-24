@@ -7,6 +7,7 @@ import type { Me } from '#/lib/dtos';
 import { homePath } from '#/lib/utils';
 import { PaneDivider, usePaneWidth } from '../PaneDivider';
 import { hostsQueryOptions, sessionsQueryOptions } from '../queries';
+import { StatusDot } from '../StatusDot';
 import { NewSessionButton, useHostEvents } from '../sessions';
 import { SessionNav } from './SessionNav';
 
@@ -100,26 +101,30 @@ function SideTabs({ section }: { section: Section }) {
 
 function MachinesNav() {
   const hosts = useQuery(hostsQueryOptions).data ?? [];
+  const selected = useLocation().search.host as string | undefined;
+  // Rows as the session navigator's: same height, dot and right-hand note.
   return (
     <div className="py-1.5">
       {hosts
         .filter((h) => !h.revokedAt)
         .map((h) => (
-          <div
+          <Link
             key={h.id}
-            className="h-8 flex items-center gap-2.5 px-(--pane-x) text-sm text-fg/80"
+            to="/hosts"
+            search={{ host: h.id }}
+            className={cn(
+              'h-7.5 flex items-center gap-2.5 px-(--pane-x) text-sm',
+              selected === h.id
+                ? 'bg-fg/6 shadow-[inset_2px_0_0_var(--color-muted)] text-fg'
+                : 'text-fg/80 hover:bg-fg/4',
+            )}
           >
-            <span
-              className={cn(
-                'size-2 rounded-full',
-                h.online ? 'bg-muted/70' : 'bg-muted/40',
-              )}
-            />
-            <span className="truncate">{h.name}</span>
-            <span className="ml-auto text-xs text-muted">
+            <StatusDot status={h.online ? 'idle' : 'offline'} quiet />
+            <span className="flex-1 truncate">{h.name}</span>
+            <span className="text-xs text-muted">
               {h.online ? (h.daemon ? 'daemon' : 'online') : 'offline'}
             </span>
-          </div>
+          </Link>
         ))}
     </div>
   );

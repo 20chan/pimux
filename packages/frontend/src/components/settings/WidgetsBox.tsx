@@ -66,7 +66,7 @@ function HostWidgetSwitches({ host }: { host: HostSummary }) {
               <span className="text-muted text-xs">{w.scope}</span>
               {w.description && (
                 <span className="text-muted text-xs truncate">
-                  · {w.description}
+                  {w.description}
                 </span>
               )}
             </label>

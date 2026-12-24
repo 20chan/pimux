@@ -14,6 +14,8 @@ export interface HostSummary {
   daemon: boolean;
   /** Agents on the owner's other machines may start and prompt sessions here (pimux_send). */
   agents: boolean;
+  /** The pi version its daemon runs (or its pi last reported). */
+  piVersion: string | null;
 }
 
 export interface HostShare {

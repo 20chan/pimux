@@ -47,10 +47,16 @@ export function MessageView({
         <div className="mt-4 mb-2">
           {prompt && (
             <div className="text-xs text-muted mb-0.5">
-              <span className="text-fg font-bold">#{prompt.index}</span> ·{' '}
-              {formatTime(prompt.startedAt)}
-              {prompt.endedAt &&
-                ` · ${formatDuration(new Date(prompt.endedAt).getTime() - new Date(prompt.startedAt).getTime())}`}
+              <span className="text-fg font-bold">#{prompt.index}</span>
+              <span className="ml-2">{formatTime(prompt.startedAt)}</span>
+              {prompt.endedAt && (
+                <span className="ml-2">
+                  {formatDuration(
+                    new Date(prompt.endedAt).getTime() -
+                      new Date(prompt.startedAt).getTime(),
+                  )}
+                </span>
+              )}
             </div>
           )}
           <div className="p-2 bg-fg/10 border-l-2 border-muted">
@@ -79,7 +85,7 @@ export function MessageView({
               error: {message.errorMessage ?? 'unknown'}
             </div>
           )}
-          {message.stopReason === 'aborted' && <Meta>— aborted</Meta>}
+          {message.stopReason === 'aborted' && <Meta>aborted</Meta>}
         </div>
       );
     case 'bashExecution':
@@ -144,20 +150,20 @@ export function EntryView({
     case 'compaction':
       return (
         <Summary
-          title={`— compacted${entry.tokensBefore ? ` (${Math.round(entry.tokensBefore / 1000)}k tokens)` : ''}`}
+          title={`compacted${entry.tokensBefore ? ` (${Math.round(entry.tokensBefore / 1000)}k tokens)` : ''}`}
           text={entry.summary}
         />
       );
     case 'branch_summary':
-      return <Summary title="— branch summary" text={entry.summary} />;
+      return <Summary title="branch summary" text={entry.summary} />;
     case 'model_change':
       return (
         <Meta>
-          — model {entry.provider}/{entry.modelId}
+          model {entry.provider}/{entry.modelId}
         </Meta>
       );
     case 'thinking_level_change':
-      return <Meta>— thinking {entry.thinkingLevel}</Meta>;
+      return <Meta>thinking {entry.thinkingLevel}</Meta>;
     default:
       return null;
   }

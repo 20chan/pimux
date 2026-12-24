@@ -1,19 +1,32 @@
+import { cn } from '@pi-aggregator/design';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { changePackages, fetchPackages, type PiPackage } from '#/lib/api';
+import {
+  changePackages,
+  fetchPackages,
+  fetchPackageUpdates,
+  type PiPackage,
+} from '#/lib/api';
 import { buttonClass, dangerButtonClass, inputClass } from '../ui';
+import { linkAction, PaneItem, PaneSection } from './PaneSection';
 
 const PIMUX_WARNING =
   "This is pimux itself: without it, terminal pi on this machine stop reaching pimux (the host daemon's sessions keep it).";
 
-/** A machine's pi packages (its ~/.pi/agent/settings.json), run through its host daemon. */
+/** A machine's pi and its packages (its ~/.pi/agent/settings.json), run through its host daemon. */
 export function HostPackages({ hostId }: { hostId: string }) {
   const queryClient = useQueryClient();
   const list = useQuery({
     queryKey: ['packages', hostId],
     queryFn: () => fetchPackages(hostId),
   });
-  const [source, setSource] = useState('');
+  const updates = useQuery({
+    queryKey: ['packages', hostId, 'updates'],
+    queryFn: () => fetchPackageUpdates(hostId),
+    staleTime: 5 * 60_000,
+  });
+  const [open, setOpen] = useState<string | null>(null);
+  const [installing, setInstalling] = useState(false);
   const [output, setOutput] = useState<string | null>(null);
   const run = useMutation({
     mutationFn: (body: Parameters<typeof changePackages>[1]) =>
@@ -21,12 +34,19 @@ export function HostPackages({ hostId }: { hostId: string }) {
     onSuccess: (result, body) => {
       setOutput(result.output ?? null);
       if (body.op === 'install') {
-        setSource('');
+        setInstalling(false);
       }
     },
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ['packages', hostId] }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['packages', hostId] });
+      void queryClient.invalidateQueries({ queryKey: ['hosts'] });
+    },
   });
+  const pending = (op: string, source?: string) =>
+    run.isPending &&
+    run.variables?.op === op &&
+    run.variables.source === source;
+  const updatable = new Set(updates.data?.updates ?? []);
   const toggle = (p: PiPackage) => {
     if (
       p.enabled &&
@@ -46,106 +66,199 @@ export function HostPackages({ hostId }: { hostId: string }) {
       run.mutate({ op: 'remove', source: p.source });
     }
   };
+  const packages = list.data?.packages;
 
   return (
-    <div className="text-sm space-y-2 pt-1 pl-5">
-      <p className="text-muted">
-        The pi packages this machine loads (
-        <code>~/.pi/agent/settings.json</code>). Running pi load changes after{' '}
-        <code>/reload</code>; the host daemon&apos;s sessions when they start
-        again.
-      </p>
-      {list.error && <p className="text-red">{list.error.message}</p>}
-      {list.data && list.data.packages.length === 0 && (
-        <p className="text-muted">No packages yet.</p>
-      )}
-      <ul>
-        {list.data?.packages.map((p) => (
-          <li
-            key={p.source}
-            className="flex flex-row items-center gap-2 py-0.5"
-          >
-            <label className="flex flex-row items-center gap-2 min-w-0 flex-1 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={p.enabled}
-                disabled={run.isPending}
-                onChange={() => toggle(p)}
-              />
-              <span
-                className={
-                  p.enabled ? 'truncate' : 'truncate text-muted line-through'
-                }
-              >
-                {p.source}
-              </span>
-              {p.pimux && (
-                <span className="text-xs text-muted shrink-0">pimux</span>
-              )}
-              {p.filtered && (
-                <span
-                  className="text-xs text-muted shrink-0"
-                  title="narrowed to some of its resources in settings.json"
-                >
-                  filtered
-                </span>
-              )}
-            </label>
-            <button
-              type="button"
-              className={dangerButtonClass}
-              disabled={run.isPending}
-              onClick={() => remove(p)}
-            >
-              remove
-            </button>
-          </li>
-        ))}
-      </ul>
-      <form
-        className="flex flex-row flex-wrap gap-1"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (source.trim()) {
-            run.mutate({ op: 'install', source: source.trim() });
-          }
-        }}
-      >
-        <input
-          className={`${inputClass} flex-1 min-w-48`}
-          value={source}
-          onChange={(e) => setSource(e.target.value)}
-          placeholder="npm:pi-web-access, git:github.com/user/repo or a path"
-          aria-label="package to install"
-        />
-        <button
-          type="submit"
-          className={buttonClass}
-          disabled={run.isPending || !source.trim()}
-        >
-          {run.isPending && run.variables?.op === 'install'
-            ? 'installing…'
-            : 'install'}
-        </button>
+    <div className="pt-1">
+      {/* One line: the version new sessions start with, and its update. */}
+      <div className="h-8 flex flex-row items-center gap-1.5 px-(--pane-x) text-sm">
+        <span>pi</span>
+        <span className="tabular-nums">
+          {list.data?.pi?.version ?? (list.isPending ? '…' : 'unknown')}
+        </span>
         <button
           type="button"
-          className={buttonClass}
+          className={`${linkAction} ml-auto text-xs`}
+          title="pi update self: sessions already running keep their pi, new ones start the updated one"
           disabled={run.isPending}
-          onClick={() => run.mutate({ op: 'update' })}
+          onClick={() => run.mutate({ op: 'updatePi' })}
         >
-          {run.isPending && run.variables?.op === 'update'
-            ? 'updating…'
-            : 'update all'}
+          {pending('updatePi') ? 'updating…' : 'update pi'}
         </button>
-      </form>
-      {run.error && (
-        <pre className="text-red whitespace-pre-wrap text-xs">
-          {run.error.message}
-        </pre>
-      )}
-      {output && !run.error && (
-        <pre className="text-muted whitespace-pre-wrap text-xs">{output}</pre>
-      )}
+      </div>
+      <PaneSection
+        title="packages"
+        count={packages?.length}
+        actions={
+          <>
+            <button
+              type="button"
+              className={linkAction}
+              disabled={run.isPending}
+              onClick={() => run.mutate({ op: 'update' })}
+            >
+              {pending('update') ? 'updating…' : 'update all'}
+            </button>
+            {!installing && (
+              <button
+                type="button"
+                className={linkAction}
+                onClick={() => setInstalling(true)}
+              >
+                install
+              </button>
+            )}
+          </>
+        }
+      >
+        {installing && (
+          <Install
+            busy={pending('install', run.variables?.source)}
+            onInstall={(source) => run.mutate({ op: 'install', source })}
+            onCancel={() => setInstalling(false)}
+          />
+        )}
+        {list.error && (
+          <p className="px-(--pane-x) py-1.5 text-sm text-red">
+            {list.error.message}
+          </p>
+        )}
+        {packages?.length === 0 && !installing && (
+          <p className="px-(--pane-x) py-1.5 text-sm text-muted border-b border-muted/30">
+            None yet.
+          </p>
+        )}
+        {packages?.map((p) => {
+          const update = () => run.mutate({ op: 'update', source: p.source });
+          return (
+            <PaneItem
+              key={p.source}
+              title={
+                <>
+                  <span className={cn(!p.enabled && 'text-muted line-through')}>
+                    {p.source}
+                  </span>
+                  {p.pimux && (
+                    <span className="text-xs text-muted"> pimux</span>
+                  )}
+                </>
+              }
+              side={
+                <span className="tabular-nums">
+                  {!p.enabled && <span className="mr-2">off</span>}
+                  {/* A newer version is out: its update is among the row's buttons. */}
+                  <span
+                    className={
+                      updatable.has(p.source) ? 'text-yellow' : undefined
+                    }
+                    title={
+                      updatable.has(p.source) ? 'update available' : undefined
+                    }
+                  >
+                    {p.version}
+                  </span>
+                </span>
+              }
+              open={open === p.source}
+              onToggle={() => setOpen(open === p.source ? null : p.source)}
+            >
+              <div className="flex flex-row flex-wrap items-center gap-1">
+                <button
+                  type="button"
+                  className={buttonClass}
+                  disabled={run.isPending}
+                  onClick={() => toggle(p)}
+                >
+                  {p.enabled ? 'turn off' : 'turn on'}
+                </button>
+                {updatable.has(p.source) && (
+                  <button
+                    type="button"
+                    className={cn(
+                      buttonClass,
+                      'ml-auto border-yellow text-yellow hover:bg-yellow hover:text-bg',
+                    )}
+                    title={`pi update ${p.source}`}
+                    disabled={run.isPending}
+                    onClick={update}
+                  >
+                    {pending('update', p.source) ? 'updating…' : 'update'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={cn(
+                    dangerButtonClass,
+                    !updatable.has(p.source) && 'ml-auto',
+                  )}
+                  disabled={run.isPending}
+                  onClick={() => remove(p)}
+                >
+                  remove
+                </button>
+              </div>
+            </PaneItem>
+          );
+        })}
+        {(run.error || output) && (
+          <pre
+            className={cn(
+              'px-(--pane-x) py-2 whitespace-pre-wrap text-xs',
+              run.error ? 'text-red' : 'text-muted',
+            )}
+          >
+            {run.error?.message ?? output}
+          </pre>
+        )}
+      </PaneSection>
+      <p className="px-(--pane-x) text-xs text-muted">
+        Running pi pick up changes after /reload; the daemon&apos;s sessions
+        when they start again.
+      </p>
     </div>
+  );
+}
+
+function Install({
+  busy,
+  onInstall,
+  onCancel,
+}: {
+  busy: boolean;
+  onInstall: (source: string) => void;
+  onCancel: () => void;
+}) {
+  const [source, setSource] = useState('');
+  return (
+    <form
+      className="px-(--pane-x) py-2 flex flex-row flex-wrap gap-1 border-b border-muted/30 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (source.trim()) {
+          onInstall(source.trim());
+        }
+      }}
+    >
+      <input
+        className={`${inputClass} w-full`}
+        value={source}
+        // biome-ignore lint/a11y/noAutofocus: opened by an explicit click on install
+        autoFocus
+        onChange={(e) => setSource(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && onCancel()}
+        placeholder="npm:pi-web-access, git:github.com/user/repo or a path"
+        aria-label="package to install"
+      />
+      <button
+        type="submit"
+        className={`${buttonClass} ml-auto`}
+        disabled={busy || !source.trim()}
+      >
+        {busy ? 'installing…' : 'install'}
+      </button>
+      <button type="button" className={buttonClass} onClick={onCancel}>
+        cancel
+      </button>
+    </form>
   );
 }

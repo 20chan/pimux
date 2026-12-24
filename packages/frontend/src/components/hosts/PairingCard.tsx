@@ -1,9 +1,7 @@
-import { Box } from '@pi-aggregator/design/components';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { createPairingCode } from '#/lib/api';
 import { authConfigQueryOptions } from '../queries';
-import { buttonClass } from '../ui';
 
 function useSecondsLeft(expiresAt: string | undefined) {
   const [now, setNow] = useState(Date.now());
@@ -19,54 +17,67 @@ function useSecondsLeft(expiresAt: string | undefined) {
     : 0;
 }
 
-export function PairingCard() {
+export const SETUP_GUIDE =
+  'https://github.com/20chan/pimux/blob/main/README.md';
+// As the sessions page's "filters" button: the session bar's own control.
+const barButton =
+  'h-7 px-2 border border-muted/60 text-sm cursor-pointer hover:border-fg disabled:opacity-50';
+
+/** A one-time code for `/pimux login` on a new machine, and the seconds it has left. */
+export function usePairingCode() {
   const create = useMutation({ mutationFn: createPairingCode });
   const left = useSecondsLeft(create.data?.expiresAt);
-  const active = create.data && left > 0;
-  const origin =
-    useQuery(authConfigQueryOptions).data?.baseUrl ?? location.origin;
+  return { create, left, active: Boolean(create.data && left > 0) };
+}
+
+/** For the machines bar: the code, or the button that makes one. */
+export function PairingCard({
+  pairing,
+}: {
+  pairing: ReturnType<typeof usePairingCode>;
+}) {
+  const { create, left, active } = pairing;
 
   return (
-    <Box>
-      <Box.Header title="connect a machine" uppercase />
-      <ol className="list-decimal pl-[4ch] space-y-1">
-        <li>
-          Install the plugin on that machine (see the README):{' '}
-          <code className="bg-fg/10 px-1">
-            pi install ~/pimux/packages/plugin
-          </code>
-        </li>
-        <li>
-          In pi, run{' '}
-          <code className="bg-fg/10 px-1">/pimux login {origin}</code>
-        </li>
-        <li>Enter the one-time code:</li>
-      </ol>
-      <div className="mt-2 flex flex-row items-center gap-3 flex-wrap">
-        {active ? (
-          <>
-            <span className="text-3xl font-bold tracking-widest select-all">
-              {create.data?.code}
-            </span>
-            <span className="text-muted text-sm">
-              valid {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
-              , single use
-            </span>
-          </>
-        ) : (
-          <button
-            type="button"
-            className={buttonClass}
-            disabled={create.isPending}
-            onClick={() => create.mutate()}
-          >
-            {create.data ? 'new code' : 'show code'}
-          </button>
-        )}
-        {create.error && (
-          <span className="text-red">{create.error.message}</span>
-        )}
-      </div>
-    </Box>
+    <div className="flex flex-row items-center gap-3 text-sm">
+      {active ? (
+        <span className="flex flex-row items-baseline gap-2">
+          <span className="font-bold tracking-widest select-all">
+            {create.data?.code}
+          </span>
+          <span className="text-xs text-muted tabular-nums">
+            {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+          </span>
+        </span>
+      ) : (
+        <button
+          type="button"
+          className={barButton}
+          title="a one-time code for /pimux login on the new machine"
+          disabled={create.isPending}
+          onClick={() => create.mutate()}
+        >
+          {create.data ? 'new code' : 'pairing code'}
+        </button>
+      )}
+      {create.error && (
+        <span className="text-red text-xs">{create.error.message}</span>
+      )}
+    </div>
+  );
+}
+
+/** Under the bar while a code is shown: what to run on the new machine, with this server's address. */
+export function PairingCommand({ code }: { code: string }) {
+  const origin =
+    useQuery(authConfigQueryOptions).data?.baseUrl ?? location.origin;
+  return (
+    <p className="py-2 text-sm border-b border-muted/40">
+      In pi on the new machine, run{' '}
+      <code className="inline-block max-w-full break-all bg-fg/10 px-1 select-all">
+        /pimux login {origin}
+      </code>{' '}
+      and enter <b className="tracking-widest">{code}</b>.
+    </p>
   );
 }

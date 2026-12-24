@@ -125,9 +125,9 @@ function NameCell({ row }: { row: Row<SessionRow> }) {
       )}
       {/* What the narrow table hides goes on a second line under the name. */}
       <span className="@4xl:hidden basis-full pl-3.5 @xl:pl-5 min-w-0 truncate text-xs text-muted">
-        <span className="@xl:hidden">{s.hostName} · </span>
+        <span className="@xl:hidden">{s.hostName} </span>
         {shortPath(s.cwd)}
-        <span className="@xl:hidden"> · {formatAgo(s.lastActiveAt)}</span>
+        <span className="@xl:hidden ml-2">{formatAgo(s.lastActiveAt)}</span>
       </span>
     </div>
   );
@@ -219,9 +219,7 @@ const columns: ColumnDef<SessionRow>[] = [
     header: 'Created',
     accessorFn: (r) => time(r.createdAt),
     cell: ({ row }) =>
-      row.original.createdAt
-        ? formatDateShortTime(row.original.createdAt)
-        : '—',
+      row.original.createdAt ? formatDateShortTime(row.original.createdAt) : '',
     meta: {
       width: 'w-40',
       className: 'hidden @6xl:table-cell',
@@ -247,7 +245,7 @@ const columns: ColumnDef<SessionRow>[] = [
     accessorFn: (r) => r.durationMs ?? -1,
     cell: ({ row }) =>
       row.original.durationMs === null
-        ? '—'
+        ? ''
         : formatDuration(row.original.durationMs),
     meta: {
       width: 'w-24',

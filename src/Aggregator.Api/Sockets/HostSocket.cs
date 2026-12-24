@@ -38,6 +38,10 @@ public static class HostSocket {
     var connection = new HostConnection(socket, host.Value, root.Value.GetProperty("processId").GetString() ?? "", daemon, managedBy);
     HostHub.Add(connection);
     await Host.Touch(host.Value.id);
+    // The daemon's `pi --version` is what new sessions run; a pi's own report counts while no daemon is there.
+    if (daemon || HostHub.Daemon(host.Value.id) == null) {
+      await Host.SetPiVersion(host.Value.id, root.Value.TryGetProperty("piVersion", out var pv) ? pv.GetString() : null);
+    }
     PublishHost(host.Value.id, "host", null);
     await connection.Send(new JsonObject { ["type"] = "welcome", ["hostId"] = host.Value.id, ["hostName"] = host.Value.name });
 

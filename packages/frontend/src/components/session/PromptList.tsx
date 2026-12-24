@@ -190,7 +190,10 @@ export function PromptList({ prompts, busy, onPick, load }: PromptListProps) {
             >
               <div className="flex flex-row gap-x-1.5 text-xs text-muted">
                 <span>
-                  #{p.index} · {formatDateShortTime(p.startedAt)}
+                  #{p.index}
+                  <span className="ml-2">
+                    {formatDateShortTime(p.startedAt)}
+                  </span>
                 </span>
                 <span className="ml-auto">
                   {running ? (

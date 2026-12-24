@@ -103,7 +103,7 @@ export function SessionControls({
             ))}
           </select>
         ) : (
-          (state?.model ?? '—')
+          (state?.model ?? 'unknown')
         )}
       </dd>
       <dt>thinking</dt>

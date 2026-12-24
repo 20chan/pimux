@@ -69,7 +69,7 @@ function Item({
             className={cn('flex-1 truncate', depth > 0 && !on && 'text-muted')}
           >
             {parentHostId && parentHostId !== row.hostId && (
-              <span className="text-muted">{row.hostName} · </span>
+              <span className="text-muted">{row.hostName}: </span>
             )}
             {row.label}
           </span>
@@ -137,7 +137,7 @@ export function SessionNav() {
             )}
           >
             {host.name}
-            {!host.online && ' · offline'}
+            {!host.online && <span className="ml-2">offline</span>}
           </div>
           {rows.map((row) => (
             <Item

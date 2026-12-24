@@ -1,19 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
 import { useState } from 'react';
 import { fetchAudit, fetchShares, shareHost, unshareHost } from '#/lib/api';
 import { formatAgo } from '#/lib/utils';
-import { buttonClass, inputClass } from '../ui';
+import { Popover } from '../Popover';
+import { buttonClass, dangerButtonClass, inputClass } from '../ui';
+import { PaneItem, PaneSection } from './PaneSection';
 
 const LEVELS = [
   { value: 'read', label: 'watch' },
   { value: 'drive', label: 'watch + prompt' },
 ];
+const levelLabel = (level: string) =>
+  LEVELS.find((l) => l.value === level)?.label ?? level;
 
+const ACTIVITY_SHOWN = 30;
+
+/** Who else sees this machine, and what was done on it. Owner only. */
 export function HostSharing({ hostId }: { hostId: string }) {
   const queryClient = useQueryClient();
-  const [email, setEmail] = useState('');
-  const [level, setLevel] = useState('read');
+  const [open, setOpen] = useState<string | null>(null);
   const shares = useQuery({
     queryKey: ['shares', hostId],
     queryFn: () => fetchShares(hostId),
@@ -22,76 +27,154 @@ export function HostSharing({ hostId }: { hostId: string }) {
     queryKey: ['audit', hostId],
     queryFn: () => fetchAudit(hostId),
   });
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ['shares', hostId] });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ['shares', hostId] });
+    void queryClient.invalidateQueries({ queryKey: ['audit', hostId] });
+  };
   const share = useMutation({
     mutationFn: (body: { email: string; level: string }) =>
       shareHost(hostId, body.email, body.level),
-    onSuccess: () => {
-      setEmail('');
-      void refresh();
-    },
+    onSuccess: refresh,
   });
   const unshare = useMutation({
     mutationFn: (userId: string) => unshareHost(hostId, userId),
-    onSuccess: refresh,
+    onSuccess: () => {
+      setOpen(null);
+      refresh();
+    },
   });
   const error = shares.error ?? share.error ?? unshare.error;
+  const busy = share.isPending || unshare.isPending;
 
   return (
-    <div className="pl-4 py-1 space-y-2 text-sm">
-      <p className="text-muted">
-        Teammates see this machine's sessions. "watch + prompt" can send
-        prompts, which run commands here as you.
-      </p>
-      <ul>
-        {shares.data?.map((s) => (
-          <li key={s.userId} className="flex flex-row items-center gap-2">
-            <span className="flex-1 min-w-0 truncate">
-              {s.name} <span className="text-muted">{s.email}</span>
-            </span>
-            <select
-              className={inputClass}
-              value={s.level}
-              onChange={(e) =>
-                share.mutate({ email: s.email, level: e.target.value })
+    <div className="min-h-full flex flex-col">
+      <div className="flex-1 pt-1">
+        <PaneSection title="members" count={shares.data?.length}>
+          {shares.data?.map((s) => (
+            <PaneItem
+              key={s.userId}
+              title={s.name}
+              side={levelLabel(s.level)}
+              sub={`${s.email || 'password login'}, added ${formatAgo(s.createdAt)}`}
+              open={open === s.userId}
+              onToggle={() => setOpen(open === s.userId ? null : s.userId)}
+            >
+              <div className="flex flex-row flex-wrap items-center gap-2">
+                <select
+                  className={inputClass}
+                  value={s.level}
+                  disabled={busy}
+                  onChange={(e) =>
+                    share.mutate({ email: s.email, level: e.target.value })
+                  }
+                  aria-label={`access for ${s.name}`}
+                >
+                  {LEVELS.map((l) => (
+                    <option key={l.value} value={l.value}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className={dangerButtonClass}
+                  disabled={busy}
+                  onClick={() => {
+                    if (confirm(`Stop sharing this machine with ${s.name}?`)) {
+                      unshare.mutate(s.userId);
+                    }
+                  }}
+                >
+                  remove
+                </button>
+              </div>
+            </PaneItem>
+          ))}
+          {shares.data?.length === 0 && (
+            <p className="px-(--pane-x) py-1.5 text-sm text-muted border-b border-muted/30">
+              Only you.
+            </p>
+          )}
+          {error && (
+            <p className="px-(--pane-x) py-1.5 text-sm text-red">
+              {error.message}
+            </p>
+          )}
+        </PaneSection>
+        <PaneSection title="activity">
+          <ul className="py-1 text-xs">
+            {audit.data?.slice(0, ACTIVITY_SHOWN).map((a) => (
+              <li
+                key={a.id}
+                className="px-(--pane-x) py-0.5 flex flex-row gap-2 min-w-0"
+              >
+                <span className="text-muted shrink-0 w-16">
+                  {formatAgo(a.ts)}
+                </span>
+                <span className="shrink-0">{a.userName}</span>
+                <span className="text-muted truncate">{a.action}</span>
+              </li>
+            ))}
+            {audit.data?.length === 0 && (
+              <li className="px-(--pane-x) py-0.5 text-muted">Nothing yet.</li>
+            )}
+          </ul>
+        </PaneSection>
+      </div>
+      {/* As "+ new session" at the bottom of the navigator. */}
+      <div className="sticky bottom-0 bg-bg p-(--pane-x) border-t border-muted">
+        <Popover
+          above
+          label="+ invite"
+          buttonClassName="w-full h-7 border border-muted/60 text-sm text-muted cursor-pointer hover:text-fg hover:border-fg"
+        >
+          {(close) => (
+            <AddMember
+              busy={share.isPending}
+              onAdd={(email, level) =>
+                share.mutate({ email, level }, { onSuccess: close })
               }
-              aria-label={`access for ${s.name}`}
-            >
-              {LEVELS.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              aria-label={`stop sharing with ${s.name}`}
-              className="cursor-pointer text-muted hover:text-red"
-              onClick={() => unshare.mutate(s.userId)}
-            >
-              <X size={16} />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <form
-        className="flex flex-row flex-wrap gap-1"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (email.trim()) {
-            share.mutate({ email: email.trim(), level });
-          }
-        }}
-      >
-        <input
-          type="email"
-          className={`${inputClass} flex-1 min-w-40`}
-          placeholder="teammate@example.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          aria-label="teammate email"
-        />
+              onCancel={close}
+            />
+          )}
+        </Popover>
+      </div>
+    </div>
+  );
+}
+
+function AddMember({
+  busy,
+  onAdd,
+  onCancel,
+}: {
+  busy: boolean;
+  onAdd: (email: string, level: string) => void;
+  onCancel: () => void;
+}) {
+  const [email, setEmail] = useState('');
+  const [level, setLevel] = useState('read');
+  return (
+    <form
+      className="space-y-2 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (email.trim()) {
+          onAdd(email.trim(), level);
+        }
+      }}
+    >
+      <input
+        className={`${inputClass} w-full`}
+        placeholder="email, or username for password logins"
+        value={email}
+        // biome-ignore lint/a11y/noAutofocus: opened by an explicit click on invite
+        autoFocus
+        onChange={(e) => setEmail(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && onCancel()}
+        aria-label="member email or username"
+      />
+      <div className="flex flex-row flex-wrap items-center gap-1">
         <select
           className={inputClass}
           value={level}
@@ -106,27 +189,15 @@ export function HostSharing({ hostId }: { hostId: string }) {
         </select>
         <button
           type="submit"
-          className={buttonClass}
-          disabled={share.isPending}
+          className={`${buttonClass} ml-auto`}
+          disabled={busy || !email.trim()}
         >
-          share
+          invite
         </button>
-      </form>
-      {error && <div className="text-red">{error.message}</div>}
-      <details>
-        <summary className="cursor-pointer select-none text-muted">
-          activity
-        </summary>
-        <ul className="max-h-64 overflow-y-auto">
-          {audit.data?.map((a) => (
-            <li key={a.id} className="flex flex-row gap-2">
-              <span className="text-muted shrink-0">{formatAgo(a.ts)}</span>
-              <span className="shrink-0">{a.userName}</span>
-              <span className="text-muted truncate">{a.action}</span>
-            </li>
-          ))}
-        </ul>
-      </details>
-    </div>
+        <button type="button" className={buttonClass} onClick={onCancel}>
+          cancel
+        </button>
+      </div>
+    </form>
   );
 }

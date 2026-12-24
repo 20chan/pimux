@@ -433,7 +433,7 @@ export class Mirror {
               (i) =>
                 `Follow-up: ${i.text.replace(/\s+/g, ' ').slice(0, 120)}${i.images ? ` [+${i.images} image]` : ''}`,
             ),
-            `↳ ${this.followUps.paused ? 'paused after stop; continues after the next run · ' : ''}/pimux dequeue to edit (or manage on the web)`,
+            `↳ ${this.followUps.paused ? 'paused after stop; continues after the next run; ' : ''}/pimux dequeue to edit (or manage on the web)`,
           ];
     const key = lines.join('\n');
     if (key !== this.widget && this.ctx.hasUI) {

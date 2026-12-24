@@ -60,7 +60,7 @@ function MemberRow({ user }: { user: AdminUser }) {
           formatBytes(user.bytes),
         ]
           .filter(Boolean)
-          .join(' · ')}
+          .join(', ')}
       </span>
       {locked ? (
         <span className="text-sm">

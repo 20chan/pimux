@@ -36,7 +36,7 @@
   .head { padding: 8px var(--x); border-bottom: 1px solid var(--pi-line) }
   .head h2 { font-size: inherit; margin: 0; font-weight: 700; white-space: pre-wrap; overflow-wrap: anywhere }
   .head .body { white-space: pre-wrap; color: var(--pi-muted); margin: 4px 0 0 }
-  .head .meta { color: var(--pi-muted); font-size: 12px }
+  .head .meta { display: flex; flex-wrap: wrap; gap: 6px; color: var(--pi-muted); font-size: 12px }
   .back { display: none; color: var(--pi-muted); margin-bottom: 4px }
   .back:hover { color: var(--pi-fg) }
   .diff { overflow: auto; flex: 1 }
@@ -173,7 +173,7 @@
     for (const c of commits) {
       list.append(el("button", { class: `item${selected === c.hash ? " on" : ""}`, onclick: () => select(c.hash), title: c.subject },
         el("span", { class: "subject", text: c.subject }),
-        el("span", { class: "meta" }, el("span", { class: "hash", text: c.short }), el("span", { text: `${c.author} · ${ago(c.date)}` }),
+        el("span", { class: "meta" }, el("span", { class: "hash", text: c.short }), el("span", { text: c.author }), el("span", { text: ago(c.date) }),
           c.added ? el("span", { class: "plus", text: `+${c.added}` }) : null, c.removed ? el("span", { class: "minus", text: `−${c.removed}` }) : null, ...tag(c.hash))));
     }
     if (more) list.append(el("div", { class: "more" }, el("button", { text: "Load more", onclick: () => load(commits.length) })));
@@ -208,14 +208,14 @@
         const s = await pi.git("status");
         if (selected !== key) return;
         const untracked = s.files.filter((f) => f.code === "??").map((f) => f.path);
-        set(head, back, el("h2", { text: "Working tree" }), el("div", { class: "meta", text: `${s.branch} · uncommitted changes` }));
+        set(head, back, el("h2", { text: "Working tree" }), el("div", { class: "meta", text: `${s.branch}, uncommitted changes` }));
         renderDiff(s.patch, s.truncated, untracked);
       } else {
         const c = await pi.git("show", { hash: key });
         if (selected !== key) return;
         const [subject, ...rest] = c.message.split("\n");
         set(head, back, el("h2", { text: subject }), rest.join("\n").trim() ? el("p", { class: "body", text: rest.join("\n").trim() }) : null,
-          el("div", { class: "meta" }, el("span", { class: "hash", text: c.hash.slice(0, 10) }), ` · ${c.author} · ${new Date(c.date).toLocaleString()}`));
+          el("div", { class: "meta" }, el("span", { class: "hash", text: c.hash.slice(0, 10) }), el("span", { text: c.author }), el("span", { text: new Date(c.date).toLocaleString() })));
         renderDiff(c.patch, c.truncated);
       }
     } catch (e) { fail($("diff"), e); set(head, back); }

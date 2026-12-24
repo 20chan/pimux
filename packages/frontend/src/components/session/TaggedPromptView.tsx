@@ -36,7 +36,7 @@ export function TaggedPromptView({ tagged }: { tagged: TaggedPrompt }) {
         <div className="flex flex-row items-center gap-1.5 text-xs text-muted mb-1">
           <LayoutPanelTop size={13} />
           <span>
-            sent from widget <b className="text-fg">{tagged.widget}</b> · v
+            sent from widget <b className="text-fg">{tagged.widget}</b> v
             {tagged.version}
           </span>
         </div>

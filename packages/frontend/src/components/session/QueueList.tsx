@@ -190,7 +190,7 @@ export function QueueList({
       <div className="flex flex-row flex-wrap gap-x-3">
         {paused && (
           <span>
-            paused after stop ·{' '}
+            paused after stop,{' '}
             <button
               type="button"
               className="underline cursor-pointer"

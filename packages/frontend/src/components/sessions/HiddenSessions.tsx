@@ -43,7 +43,7 @@ export function HiddenSessions() {
               <span className="flex-1 min-w-0">
                 <span className="block truncate">{h.title ?? h.id}</span>
                 <span className="block text-xs text-muted truncate">
-                  {h.hostName} · hidden {formatDateShortTime(h.hiddenAt)}
+                  {h.hostName}, hidden {formatDateShortTime(h.hiddenAt)}
                 </span>
               </span>
               <button

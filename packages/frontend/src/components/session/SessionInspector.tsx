@@ -51,7 +51,7 @@ function ContextUse({
   return (
     <div>
       {kilo(tokens)} / {kilo(window)}{' '}
-      <span className="text-muted">· {percent}%</span>
+      <span className="text-muted ml-1">({percent}%)</span>
       <div className="mt-1 h-1 bg-muted/25">
         <div
           className={percent >= 80 ? 'h-full bg-red/70' : 'h-full bg-muted'}
@@ -138,7 +138,9 @@ function Info({
         {context ? (
           <ContextUse tokens={context.tokens} window={context.window} />
         ) : (
-          <span className="text-muted">{s.connected ? '—' : 'offline'}</span>
+          <span className="text-muted">
+            {s.connected ? 'unknown' : 'offline'}
+          </span>
         )}
       </dd>
       <dt>host</dt>

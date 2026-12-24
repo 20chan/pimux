@@ -269,8 +269,9 @@ function WidgetList({
                 className="ml-auto shrink-0 text-xs text-muted"
                 title={w.folder ?? undefined}
               >
-                {base || !w.folder ? w.scope : w.folder.split('/').at(-1)} · v
-                {w.latest} · {formatAgo(w.updatedAt)}
+                {base || !w.folder ? w.scope : w.folder.split('/').at(-1)}
+                <span className="ml-2">v{w.latest}</span>
+                <span className="ml-2">{formatAgo(w.updatedAt)}</span>
               </span>
             </button>
             {open === w.id && (

@@ -262,8 +262,10 @@ connects and every 5 minutes after, and catches up ones that grew since. It skip
 running ones (mirrored live already) and ones older than the retention period. `PI_AGG_SYNC=0`
 turns this off for the machine; `PI_AGG_SYNC_EVERY` sets the interval in seconds.
 
-**Packages.** With the daemon running, **machines → packages** lists the pi packages in the
-machine's settings and installs, removes, updates and turns them on or off through the pi CLI.
+**Packages.** With the daemon running, a machine's **packages** tab (machines page) shows its pi
+version (update it with `pi update self`) and the pi packages in its settings, each with its
+installed version and an update when a newer one is out. It installs, removes, updates and turns
+them on or off through the pi CLI.
 
 The daemon starts the first `pi` on `PATH` outside `node_modules`; set `PI_AGG_PI_BIN` to choose
 another.
@@ -407,18 +409,18 @@ on loopback.
 
 | Variable | Default | |
 |---|---|---|
-| `AGG_MASTER_KEY` | — (required) | 32 bytes base64; wraps every user's data key |
+| `AGG_MASTER_KEY` | required | 32 bytes base64; wraps every user's data key |
 | `AGG_DB_DIR` | `../../db` | `root.db`, `users/*.db`, `artifacts/` |
-| `ENABLE_AUTH_PASSWORD` | — | `1` turns on username and password login |
-| `AUTH_USERNAME`, `AUTH_PASSWORD` | — | admin account, synced at every start (needs `ENABLE_AUTH_PASSWORD`) |
-| `ENABLE_AUTH_OAUTH` | — | `1` turns on OAuth (OIDC) login; needs the three below |
-| `AUTH_AUTHORITY` | — | OIDC issuer URL |
-| `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` | — | OAuth client |
-| `OAUTH_ROLE_CLAIM` | — | claim that sets the role at login (`admin` in it = admin); unset: roles are set on the admin page |
+| `ENABLE_AUTH_PASSWORD` | | `1` turns on username and password login |
+| `AUTH_USERNAME`, `AUTH_PASSWORD` | | admin account, synced at every start (needs `ENABLE_AUTH_PASSWORD`) |
+| `ENABLE_AUTH_OAUTH` | | `1` turns on OAuth (OIDC) login; needs the three below |
+| `AUTH_AUTHORITY` | | OIDC issuer URL |
+| `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` | | OAuth client |
+| `OAUTH_ROLE_CLAIM` | | claim that sets the role at login (`admin` in it = admin); unset: roles are set on the admin page |
 | `BASE_URL` | from the request | public origin, e.g. `https://pimux.example.com` (no path): the OIDC redirect URI and the URL in the pairing instructions |
 | `AGG_THEME_DIR` | `./theme` | compose only: directory with `custom.css`, mounted into `web` |
-| `AGG_TRUSTED_PROXIES` | — | comma-separated CIDRs whose `X-Forwarded-*` headers are trusted (loopback always is) |
-| `AGG_DEV_LOGIN` | — | `1` enables `/api/auth/dev-login` (Development only) |
+| `AGG_TRUSTED_PROXIES` | | comma-separated CIDRs whose `X-Forwarded-*` headers are trusted (loopback always is) |
+| `AGG_DEV_LOGIN` | | `1` enables `/api/auth/dev-login` (Development only) |
 | `AGG_VAPID_SUBJECT` | `mailto:admin@localhost` | contact for Web Push services; set a real `mailto:` |
 
 ### Theme (fonts, colors)

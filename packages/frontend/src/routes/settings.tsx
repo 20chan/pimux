@@ -30,7 +30,7 @@ function RouteComponent() {
         <Box.Header title="account" uppercase />
         <div>
           {me.name} <span className="text-muted">{me.email}</span>{' '}
-          <span className="text-muted">· {me.role}</span>
+          <span className="text-muted">({me.role})</span>
         </div>
         <button
           type="button"

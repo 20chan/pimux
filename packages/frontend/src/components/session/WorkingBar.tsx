@@ -36,7 +36,7 @@ export function WorkingBar({
       role="status"
     >
       <Loader2 size={14} className="animate-spin" />
-      working · {elapsed(now - start)}
+      working {elapsed(now - start)}
     </div>
   );
 }

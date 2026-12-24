@@ -62,7 +62,7 @@ function RouteComponent() {
   const busy = Boolean(stream.state?.live?.busy);
   const label = sessionLabel(stream.state ?? summary);
   useEffect(() => {
-    document.title = `${busy ? '● ' : ''}${label} · pimux`;
+    document.title = `${busy ? '● ' : ''}${label} - pimux`;
     return () => {
       document.title = 'pimux';
     };

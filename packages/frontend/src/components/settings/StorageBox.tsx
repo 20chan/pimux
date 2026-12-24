@@ -24,7 +24,7 @@ export function StorageBox() {
               <tr key={h.id} className="border-b border-muted/30">
                 <td className="py-1 pr-2">
                   {h.name}
-                  {h.revoked && <span className="text-muted"> · revoked</span>}
+                  {h.revoked && <span className="text-muted"> (revoked)</span>}
                 </td>
                 <td className="py-1 pr-2 text-right text-muted tabular-nums">
                   {h.sessions} {h.sessions === 1 ? 'session' : 'sessions'}

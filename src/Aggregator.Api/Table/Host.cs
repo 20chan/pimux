@@ -156,6 +156,27 @@ public record struct Host(
     return await command.ExecuteNonQueryAsync() > 0;
   }
 
+  public static async Task<string?> PiVersion(string id) {
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT piVersion FROM host WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    return await command.ExecuteScalarAsync() as string;
+  }
+
+  // A version as pi prints it ("1.11.0"); anything else (the old daemon's "daemon") is not kept.
+  public static async Task SetPiVersion(string id, string? version) {
+    if (version is not { Length: <= 40 } || !System.Text.RegularExpressions.Regex.IsMatch(version, @"^\d+\.\d+[\w.+-]*$")) {
+      return;
+    }
+    using var conn = Database.Root();
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE host SET piVersion = $version WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$version", version);
+    await command.ExecuteNonQueryAsync();
+  }
+
   public static async Task Touch(string id) {
     using var conn = Database.Root();
     using var command = conn.CreateCommand();

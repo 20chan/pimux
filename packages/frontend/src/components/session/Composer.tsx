@@ -338,7 +338,7 @@ export function Composer({ base, state, access }: ComposerProps) {
           rows={Math.min(8, Math.max(2, text.split('\n').length))}
           placeholder={
             busy
-              ? 'Enter: steer · Alt+Enter: follow-up'
+              ? 'Enter: steer, Alt+Enter: follow-up'
               : offline
                 ? 'message pi… (pi is not running; sending starts it on the host)'
                 : 'message pi…'

@@ -28,6 +28,7 @@ public class HostController: Controller {
         online = HostHub.IsOnline(h.id),
         daemon = HostHub.Daemon(h.id) != null,
         agents = agentHosts.Contains(h.id),
+        piVersion = await Host.PiVersion(h.id),
       });
     }
     return Ok(result);
@@ -142,17 +143,29 @@ public class HostController: Controller {
   public async Task<IActionResult> Packages(string id) {
     var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
     var result = await RequireDaemon(host.id).Request(new JsonObject { ["type"] = "packages", ["op"] = "list" });
+    if (result.TryGetProperty("pi", out var pi) && pi.TryGetProperty("version", out var version)) {
+      await Host.SetPiVersion(host.id, version.GetString());
+    }
+    return Content(result.GetRawText(), "application/json");
+  }
+
+  // Which of them have a newer version (npm, git), as `pi update` sees it: separate, since it asks the network.
+  [HttpGet("{id}/packages/updates")]
+  public async Task<IActionResult> PackageUpdates(string id) {
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
+    var result = await RequireDaemon(host.id).Request(new JsonObject { ["type"] = "packages", ["op"] = "updates" }, TimeSpan.FromMinutes(1));
     return Content(result.GetRawText(), "application/json");
   }
 
   public record PackageRequest([Required] string op, string? source);
 
-  // install / remove / update run pi on the machine (an install runs the package's own install steps): owner only.
+  // install / remove / update (one source, or all) / updatePi run pi on the machine (an install runs the package's own
+  // install steps): owner only.
   [HttpPost("{id}/packages")]
   public async Task<IActionResult> ChangePackages(string id, [FromBody] PackageRequest req) {
     var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
-    if (req.op is not ("install" or "remove" or "update" or "enable" or "disable")) {
-      return BadRequest(new { error = "op is install, remove, update, enable or disable" });
+    if (req.op is not ("install" or "remove" or "update" or "updatePi" or "enable" or "disable")) {
+      return BadRequest(new { error = "op is install, remove, update, updatePi, enable or disable" });
     }
     await Audit.Add(HttpContext.User.UserId(), host.id, null, $"packages.{req.op}{(req.source == null ? "" : $" {req.source}")}");
     var message = new JsonObject { ["type"] = "packages", ["op"] = req.op };
@@ -160,6 +173,9 @@ public class HostController: Controller {
       message["source"] = req.source;
     }
     var result = await RequireDaemon(host.id).Request(message, TimeSpan.FromMinutes(5));
+    if (req.op == "updatePi" && result.TryGetProperty("version", out var updated)) {
+      await Host.SetPiVersion(host.id, updated.GetString());
+    }
     return Content(result.GetRawText(), "application/json");
   }
 

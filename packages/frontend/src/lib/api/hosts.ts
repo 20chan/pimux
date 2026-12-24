@@ -53,26 +53,36 @@ export const setHostAgents = (id: string, allowed: boolean) =>
 
 export interface PiPackage {
   source: string;
-  /** Off: it stays installed and loads nothing. */
+  /** Off: listed with every resource type empty (pi's object form), so it loads nothing. */
   enabled: boolean;
-  /** Narrowed to some of its resources in settings.json. */
+  /** On, but narrowed to some of its resources. */
   filtered: boolean;
-  /** pimux itself. */
+  /** pimux's own plugin. */
   pimux: boolean;
+  /** npm and git ones are downloaded (updatable); a local path is not. */
+  kind?: 'npm' | 'git' | 'local';
+  /** Installed version (package.json); undefined when not installed or from an older daemon. */
+  version?: string;
 }
 
-/** The machine's pi packages (owner, through its host daemon). */
+/** The machine's pi and its packages (owner, through its host daemon). */
 export const fetchPackages = (hostId: string) =>
-  api<{ packages: PiPackage[] }>(`/api/hosts/${hostId}/packages`);
+  api<{ pi?: { version?: string }; packages: PiPackage[] }>(
+    `/api/hosts/${hostId}/packages`,
+  );
+
+/** Sources with a newer version than installed; asks the network, so separately. */
+export const fetchPackageUpdates = (hostId: string) =>
+  api<{ updates: string[] }>(`/api/hosts/${hostId}/packages/updates`);
 
 export const changePackages = (
   hostId: string,
   body: {
-    op: 'install' | 'remove' | 'update' | 'enable' | 'disable';
+    op: 'install' | 'remove' | 'update' | 'updatePi' | 'enable' | 'disable';
     source?: string;
   },
 ) =>
-  api<{ output?: string }>(`/api/hosts/${hostId}/packages`, {
+  api<{ output?: string; version?: string }>(`/api/hosts/${hostId}/packages`, {
     method: 'POST',
     body,
   });
