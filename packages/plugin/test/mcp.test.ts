@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   describe,
+  isMcpStatus,
   mcpConfig,
   parseStatus,
   saveServer,
@@ -108,4 +109,11 @@ test('mcpConfig: a project entry replaces the user one, or only overrides enable
   assert.equal(saved.other, 1);
   assert.deepEqual(saved.mcpServers.docs.exposure, 'direct');
   assert.equal(saved.mcpServers.docs.url, 'https://example.com/mcp');
+});
+
+test("isMcpStatus takes pi's /mcp status, not other notices", () => {
+  assert.ok(isMcpStatus('github: connected, 38 tools (deferred)'));
+  assert.ok(isMcpStatus('No MCP servers configured. Add them to x.'));
+  assert.ok(!isMcpStatus('Fast mode is on for Coder.'));
+  assert.ok(!isMcpStatus('Reconnected to MCP server "x" (connected, 1 tool).'));
 });

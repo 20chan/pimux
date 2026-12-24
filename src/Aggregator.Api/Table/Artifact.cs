@@ -10,7 +10,9 @@ namespace Aggregator;
 public record struct Artifact(string id, string sessionId, string mime, long size, string? name, byte[] data) {
   record Secret(string? name);
 
-  public static async Task<string> Save(string userId, string sessionId, byte[] data, string mime, string? name) {
+  // sent: false for a composer upload, until a prompt sends it (MarkSent). The same bytes again keep the row, sent once
+  // either was.
+  public static async Task<string> Save(string userId, string sessionId, byte[] data, string mime, string? name, bool sent = true) {
     var id = Crypto.Mac(userId, [.. Encoding.UTF8.GetBytes(sessionId + "|"), .. data]);
     var path = FilePath(userId, id);
     if (!File.Exists(path)) {
@@ -22,8 +24,10 @@ public record struct Artifact(string id, string sessionId, string mime, long siz
 
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();
-    command.CommandText = @"INSERT OR IGNORE INTO artifact (id, sessionId, mime, size, enc, createdAt)
-      VALUES ($id, $sessionId, $mime, $size, $enc, $now)";
+    command.CommandText = @"INSERT INTO artifact (id, sessionId, mime, size, enc, createdAt, sent)
+      VALUES ($id, $sessionId, $mime, $size, $enc, $now, $sent)
+      ON CONFLICT (id) DO UPDATE SET sent = MAX(sent, excluded.sent)";
+    command.Parameters.AddWithValue("$sent", sent ? 1 : 0);
     command.Parameters.AddWithValue("$id", id);
     command.Parameters.AddWithValue("$sessionId", sessionId);
     command.Parameters.AddWithValue("$mime", mime);
@@ -62,7 +66,7 @@ public record struct Artifact(string id, string sessionId, string mime, long siz
   public static async Task<Info[]> List(string userId, string sessionId) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();
-    command.CommandText = "SELECT id, mime, size, enc, createdAt FROM artifact WHERE sessionId = $sessionId ORDER BY createdAt DESC";
+    command.CommandText = "SELECT id, mime, size, enc, createdAt FROM artifact WHERE sessionId = $sessionId AND sent = 1 ORDER BY createdAt DESC";
     command.Parameters.AddWithValue("$sessionId", sessionId);
 
     using var reader = await command.ExecuteReaderAsync();
@@ -73,6 +77,46 @@ public record struct Artifact(string id, string sessionId, string mime, long siz
       result.Add(new(id, reader.GetString(1), reader.GetInt64(2), secret.name, reader.ReadTime(4)));
     }
     return result.ToArray();
+  }
+
+  public static async Task MarkSent(string userId, string sessionId, IEnumerable<string> ids) {
+    using var conn = Database.User(userId);
+    foreach (var id in ids) {
+      using var command = conn.CreateCommand();
+      command.CommandText = "UPDATE artifact SET sent = 1 WHERE id = $id AND sessionId = $sessionId";
+      command.Parameters.AddWithValue("$id", id);
+      command.Parameters.AddWithValue("$sessionId", sessionId);
+      await command.ExecuteNonQueryAsync();
+    }
+  }
+
+  // An upload taken out of the composer before it was sent: gone, row and file. A sent one stays.
+  public static async Task<bool> DeleteUnsent(string userId, string sessionId, string id) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "DELETE FROM artifact WHERE id = $id AND sessionId = $sessionId AND sent = 0";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$sessionId", sessionId);
+    var deleted = await command.ExecuteNonQueryAsync() > 0;
+    if (deleted) {
+      DeleteFiles(userId, [id]);
+    }
+    return deleted;
+  }
+
+  // Uploads left in a composer that never sent them (a closed tab, a reload): gone after a day.
+  public static async Task DeleteStaleUnsent(string userId, DateTime before) {
+    var ids = new List<string>();
+    using (var conn = Database.User(userId))
+    using (var command = conn.CreateCommand()) {
+      command.CommandText = "DELETE FROM artifact WHERE sent = 0 AND createdAt < $before RETURNING id";
+      command.Parameters.AddWithValue("$before", Database.Time(before));
+      using var reader = await command.ExecuteReaderAsync();
+      while (reader.Read()) {
+        ids.Add(reader.GetString(0));
+      }
+    }
+    DeleteFiles(userId, ids);
   }
 
   public static void DeleteFiles(string userId, IEnumerable<string> ids) {

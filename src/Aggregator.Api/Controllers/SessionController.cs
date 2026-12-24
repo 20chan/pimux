@@ -175,6 +175,7 @@ public class SessionController: Controller {
       ["content"] = content,
       ["deliverAs"] = req.deliverAs,
     });
+    await Artifact.MarkSent(host.userId, session.id, artifactIds);
     return Content(result.ValueKind == JsonValueKind.Undefined ? "null" : result.GetRawText(), "application/json");
   }
 
@@ -606,8 +607,18 @@ public class SessionController: Controller {
     await file.CopyToAsync(buffer);
     // Images reach the model as images; other files are written on the machine when the prompt is sent.
     var mime = string.IsNullOrEmpty(file.ContentType) ? "application/octet-stream" : file.ContentType;
-    var id = await Artifact.Save(host.userId, session.id, buffer.ToArray(), mime, file.FileName);
+    // Not in the files tab until a prompt sends it (it may be taken out of the composer first).
+    var id = await Artifact.Save(host.userId, session.id, buffer.ToArray(), mime, file.FileName, sent: false);
     return Ok(new { id, mime, size = file.Length });
+  }
+
+  // An upload taken out of the composer before it was sent. Sent ones (and what pi produced) stay.
+  [HttpDelete("hosts/{hostId}/sessions/{sessionId}/artifacts/{artifactId}")]
+  public async Task<IActionResult> DropUpload(string hostId, string sessionId, string artifactId) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    return await Artifact.DeleteUnsent(host.userId, session.id, artifactId)
+      ? NoContent()
+      : NotFound(new { error = "no unsent upload with that id" });
   }
 
   // The session's live pi, started again through the host daemon when it is offline (as a prompt would): changing the

@@ -122,6 +122,10 @@ export interface ArtifactInfo {
   createdAt: string;
 }
 
+/** An upload taken out of the composer before it was sent: deleted (sent ones stay). */
+export const dropUpload = (base: string, id: string) =>
+  api<void>(`${base}/artifacts/${id}`, { method: 'DELETE' });
+
 export const fetchArtifacts = (base: string) =>
   api<ArtifactInfo[]>(`${base}/artifacts`);
 

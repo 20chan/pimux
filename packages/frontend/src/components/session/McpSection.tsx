@@ -55,6 +55,7 @@ export function McpSection({
     queryKey: ['mcp', base, connected],
     queryFn: () => fetchMcp(base),
     retry: false,
+    refetchInterval: (q) => (q.state.data?.checking ? 3000 : false),
   });
   const [open, setOpen] = useState<string | null>(null);
   const [output, setOutput] = useState<string | null>(null);
@@ -94,7 +95,13 @@ export function McpSection({
         </button>
       }
     >
-      {data && !data.exact && (
+      {data?.checking && (
+        <p className="px-(--pane-x) py-1.5 text-xs text-muted border-b border-muted/30">
+          pi is still connecting its servers (an unreachable one takes up to a
+          minute).
+        </p>
+      )}
+      {data?.terminal && (
         <p className="px-(--pane-x) py-1.5 text-xs text-muted border-b border-muted/30">
           This pi runs in a terminal: states here come from the tools each
           server gave it. /mcp there shows sign-ins and errors.

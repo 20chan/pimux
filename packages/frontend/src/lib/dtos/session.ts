@@ -145,4 +145,8 @@ export interface McpStatus {
   errors: string[];
   /** A change was saved that this pi applies only after /reload. */
   pending: boolean;
+  /** The pi runs in a terminal (pi's /mcp there is its own menu): states come from its tools. */
+  terminal?: boolean;
+  /** pi is still settling its servers (an unreachable one takes up to a minute): asked again shortly. */
+  checking?: boolean;
 }

@@ -142,6 +142,7 @@ app.Services.UseScheduler(scheduler => {
   scheduler.ScheduleAsync(PairingCode.DeleteExpired).Hourly();
   scheduler.ScheduleAsync(RetentionJob.Run).DailyAtHour(4).PreventOverlapping("retention");
   scheduler.ScheduleAsync(IdleStop.Sweep).EveryMinute().PreventOverlapping("idle-stop");
+  scheduler.ScheduleAsync(RetentionJob.CleanUnsentUploads).Hourly().PreventOverlapping("unsent-uploads");
 });
 
 app.MapControllers();

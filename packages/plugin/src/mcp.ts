@@ -152,6 +152,18 @@ export function parseStatus(text: string) {
   return { states, errors };
 }
 
+/** Whether a notice is pi's /mcp status (and not another extension's notice meanwhile). */
+export const isMcpStatus = (message: string) =>
+  message.startsWith('No MCP servers configured') ||
+  message
+    .split('\n')
+    .some(
+      (l) =>
+        /^[A-Za-z0-9_-]+: .* \([\w-]+\)$/.test(l) ||
+        l.startsWith('config error: ') ||
+        l.startsWith('overridden: '),
+    );
+
 /** pi's tool names for a server's tools: `mcp__<server>__<tool>`, other characters than letters, digits and `_` as `_`. */
 export const toolPrefix = (server: string) =>
   `mcp__${server.replace(/[^A-Za-z0-9_]/g, '_')}__`;

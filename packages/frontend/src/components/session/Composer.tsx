@@ -1,6 +1,6 @@
 import { cn } from '@pi-aggregator/design';
 import { MAYBE_OPEN } from '@pi-aggregator/protocol';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, Folder, Paperclip, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type AnsiColor, parseAnsi } from '#/lib/ansi';
@@ -10,6 +10,7 @@ import {
   completeCommands,
   completeFiles,
   type DeliverAs,
+  dropUpload,
   fetchModels,
   reloadSession,
   renameSession,
@@ -67,6 +68,7 @@ const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
  */
 export function Composer({ base, state, access, history = [] }: ComposerProps) {
   const [text, setText] = useState(() => takeDraft(base));
+  const queryClient = useQueryClient();
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   // Ids attached now, for a repeated upload (kept in step with `attachments`).
   const attached = useRef(new Set<string>());
@@ -162,6 +164,9 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
         if (a.url) {
           URL.revokeObjectURL(a.url);
         }
+      }
+      if (attachments.length > 0) {
+        void queryClient.invalidateQueries({ queryKey: ['artifacts', base] });
       }
       setAttachments([]);
       attached.current.clear();
@@ -300,6 +305,7 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
                 onClick={() => {
                   attached.current.delete(a.id);
                   setAttachments((list) => list.filter((x) => x.id !== a.id));
+                  void dropUpload(base, a.id).catch(() => {});
                 }}
               >
                 <X size={14} />

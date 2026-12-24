@@ -11,6 +11,14 @@ public static class RetentionJob {
   public static Task SetDays(int? days) =>
     Kv.Set(Migrations.RETENTION_KEY, days == null ? null : Encoding.UTF8.GetBytes(days.Value.ToString()));
 
+  // Hourly, whatever the retention: uploads a composer never sent, after a day.
+  public static async Task CleanUnsentUploads() {
+    var before = DateTime.UtcNow.AddDays(-1);
+    foreach (var user in await User.List()) {
+      await Artifact.DeleteStaleUnsent(user.id, before);
+    }
+  }
+
   public static async Task Run() {
     if (await GetDays() is not { } days) {
       return;

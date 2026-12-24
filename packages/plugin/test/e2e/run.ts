@@ -701,6 +701,45 @@ try {
     },
   );
 
+  await step(
+    'files tab: an upload shows once a prompt sent it; one taken out of the composer is deleted',
+    async () => {
+      const listed = async () =>
+        (await web.req<{ id: string }[]>('GET', `${base()}/artifacts`)).map(
+          (a) => a.id,
+        );
+      const dropped = await web.upload(
+        `${base()}/artifacts`,
+        Buffer.from('a draft file'),
+        'text/plain',
+        'draft.txt',
+      );
+      assert.ok(!(await listed()).includes(dropped.id), 'unsent: not listed');
+      await web.req('DELETE', `${base()}/artifacts/${dropped.id}`);
+      await assert.rejects(
+        web.bytes(`${base()}/artifacts/${dropped.id}`),
+        /404/,
+      );
+      const kept = await web.upload(
+        `${base()}/artifacts`,
+        Buffer.from('a sent file'),
+        'text/plain',
+        'sent.txt',
+      );
+      await web.req('POST', `${base()}/prompt`, {
+        text: 'with a file',
+        artifactIds: [kept.id],
+        deliverAs: 'followUp',
+      });
+      assert.ok((await listed()).includes(kept.id), 'sent: listed');
+      await assert.rejects(
+        web.req('DELETE', `${base()}/artifacts/${kept.id}`),
+        /404/,
+      );
+      await waitIdle();
+    },
+  );
+
   await step('fetch a file from the host', async () => {
     const { writeFile } = await import('node:fs/promises');
     await writeFile(`${session?.cwd}/notes.txt`, 'hello from the host');
@@ -2390,6 +2429,8 @@ try {
               args: [join(REPO, 'packages/plugin/test/e2e/fake-mcp.ts')],
             },
             broken: { command: '/definitely/missing-mcp-server' },
+            // Unreachable (a non-routable address): pi's /mcp waits for it, so pimux answers while still checking.
+            slow: { url: 'http://10.255.255.1/mcp', timeout: 3 },
           },
         }),
       );
@@ -2413,8 +2454,18 @@ try {
           exact: boolean;
           servers: Server[];
           pending: boolean;
+          checking?: boolean;
         };
         const status = () => web.req<Status>('GET', mcpBase);
+        // Right after start, the unreachable server keeps pi's /mcp waiting: an answer meanwhile, still checking.
+        const early = await waitFor(
+          'first status',
+          () => status().catch(() => null),
+          30_000,
+        );
+        if (early.checking) {
+          assert.ok(early.servers.some((x) => x.state === 'connecting'));
+        }
         const settled = await waitFor(
           'servers settled',
           async () => {

@@ -41,7 +41,11 @@ export class FooterInfo {
   private readonly cwd: string;
 
   private unhook: () => void = () => {};
-  private waiting: ((message: string) => void) | null = null;
+  /** Asked-for notices (`nextNotify`): each takes the first one it matches. */
+  private waiting = new Set<{
+    match: (message: string) => boolean;
+    take: (message: string) => void;
+  }>();
 
   /** onNotify: every `ctx.ui.notify` in this pi, any extension's (they share one ui object). */
   constructor(ctx: ExtensionContext, onNotify?: Sink) {
@@ -49,10 +53,10 @@ export class FooterInfo {
     if (onNotify) {
       this.hookNotify(ctx, (message, level) => {
         // A notice something here asked for (`nextNotify`) is its answer, not news for the transcript.
-        const waiting = this.waiting;
-        if (waiting) {
-          this.waiting = null;
-          waiting(message);
+        const waiter = [...this.waiting].find((w) => w.match(message));
+        if (waiter) {
+          this.waiting.delete(waiter);
+          waiter.take(message);
         } else {
           onNotify(message, level);
         }
@@ -77,20 +81,28 @@ export class FooterInfo {
     return this.statusMap ? clipStatuses(this.statusMap) : undefined;
   }
 
-  /** Runs `run` and answers the next notice shown (within `ms`), e.g. a command's output; null when none came. */
-  nextNotify(run: () => void, ms: number): Promise<string | null> {
+  /**
+   * Runs `run` and answers the first notice within `ms` that `match` accepts, e.g. a command's output (taken from the
+   * transcript); other extensions' notices go on as usual. null when none came.
+   */
+  nextNotify(
+    run: () => void,
+    ms: number,
+    match: (message: string) => boolean,
+  ): Promise<string | null> {
     return new Promise((resolve) => {
+      const waiter = {
+        match,
+        take: (message: string) => {
+          clearTimeout(timer);
+          resolve(message);
+        },
+      };
       const timer = setTimeout(() => {
-        if (this.waiting === done) {
-          this.waiting = null;
-        }
+        this.waiting.delete(waiter);
         resolve(null);
       }, ms);
-      const done = (message: string) => {
-        clearTimeout(timer);
-        resolve(message);
-      };
-      this.waiting = done;
+      this.waiting.add(waiter);
       run();
     });
   }

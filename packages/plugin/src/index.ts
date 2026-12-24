@@ -25,6 +25,7 @@ import { git } from './git.ts';
 import {
   checkExposure,
   describe,
+  isMcpStatus,
   type McpServerInfo,
   mcpConfig,
   parseStatus,
@@ -239,6 +240,9 @@ class Runtime {
 
   /** A change saved to mcp.json that this pi applies only after /reload. */
   private mcpPending = false;
+  /** pi's /mcp status on its way, and the last one it gave. */
+  private mcpRunning: Promise<string | null> | null = null;
+  private mcpLast: string | null = null;
 
   private async mcp(message: Extract<ServerMessage, { type: 'mcp' }>) {
     const hasMcp = this.pi.getCommands().some((c) => c.name === 'mcp');
@@ -251,11 +255,32 @@ class Runtime {
       void this.pi.sendUserMessage(command, { expandPromptTemplates: true });
     if (message.op === 'status') {
       // In its terminal UI, `/mcp` opens pi's own menu there: states come from the tools each server gave this pi.
-      const exact = hasMcp && this.ctx.mode !== 'tui';
-      const text = exact
-        ? await this.footer.nextNotify(run('/mcp'), 10_000)
-        : null;
-      const status = text === null ? null : parseStatus(text);
+      const terminal = this.ctx.mode === 'tui';
+      let text: string | null | undefined = null;
+      if (hasMcp && !terminal) {
+        // pi's /mcp answers once its servers settled, which an unreachable one keeps from happening for up to a
+        // minute: it goes on in the background (one at a time) and this answers after a few seconds meanwhile.
+        this.mcpRunning ??= this.footer
+          .nextNotify(run('/mcp'), 90_000, isMcpStatus)
+          .then((answer) => {
+            this.mcpRunning = null;
+            if (answer !== null) {
+              this.mcpLast = answer;
+            }
+            return answer;
+          });
+        text = await Promise.race([
+          this.mcpRunning,
+          new Promise<undefined>((r) => setTimeout(r, 6_000)),
+        ]);
+      }
+      const checking = text === undefined;
+      const status =
+        typeof text === 'string'
+          ? parseStatus(text)
+          : checking && this.mcpLast !== null
+            ? parseStatus(this.mcpLast)
+            : null;
       const tools = this.pi.getAllTools().map((t) => t.name);
       const names = new Set([
         ...configured.keys(),
@@ -279,7 +304,10 @@ class Runtime {
           ...base,
           // What is saved (a change waits for a restart); pi's own view for a server only it knows.
           enabled: config ? base.enabled : (live?.enabled ?? true),
-          state: live?.state,
+          // Still asking pi: an enabled server it hasn't reported on yet is connecting.
+          state:
+            live?.state ??
+            (checking && base.enabled ? 'connecting' : undefined),
           error: live?.error,
           tools: live
             ? live.tools
@@ -287,7 +315,9 @@ class Runtime {
         };
       });
       return {
-        exact: status !== null,
+        exact: status !== null || checking,
+        terminal,
+        checking,
         servers,
         errors: status?.errors ?? [],
         pending: this.mcpPending,
@@ -320,7 +350,8 @@ class Runtime {
     // Sign-in waits on the browser: its first notice (where to go, or that it started) is enough.
     const output = await this.footer.nextNotify(
       run(`/mcp ${message.op} ${name}`),
-      message.op === 'login' ? 5_000 : 30_000,
+      message.op === 'login' ? 5_000 : 60_000,
+      (m) => m.includes(name),
     );
     return {
       output:
