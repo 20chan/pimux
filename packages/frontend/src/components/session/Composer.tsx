@@ -183,8 +183,8 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
         if (attached.current.has(id)) {
           problems.push(
             file.name === 'image.png' || file.name === ''
-              ? 'the browser pasted the same image as before, byte for byte (it still holds the earlier one): copy the new image again'
-              : `${name} is byte for byte a file already attached`,
+              ? 'duplicated paste'
+              : `duplicated file: ${name}`,
           );
           continue;
         }
