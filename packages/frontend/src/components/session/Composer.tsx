@@ -182,7 +182,9 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
         // The same bytes get the same id: a browser can hand over the previous clipboard image again on a paste.
         if (attached.current.has(id)) {
           problems.push(
-            `${name} is the same as a file already attached (if you pasted a new image, copy it again)`,
+            file.name === 'image.png' || file.name === ''
+              ? 'the browser pasted the same image as before, byte for byte (it still holds the earlier one): copy the new image again'
+              : `${name} is byte for byte a file already attached`,
           );
           continue;
         }
