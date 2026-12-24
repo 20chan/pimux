@@ -47,28 +47,34 @@ test('arrows as in pi: Up browses only from the first line when empty, browsing 
 test('browsing keeps what was typed and gives it back past the newest prompt', () => {
   const history = ['newest\nline 2', 'older'];
   const typed = { text: 'half typed', caret: 4 };
-  const back = browse(history, NOT_BROWSING, -1, typed);
+  // Each step must exist for the next.
+  const must = <T>(v: T | null): T => {
+    assert.ok(v);
+    return v;
+  };
+  const back = must(browse(history, NOT_BROWSING, -1, typed));
   assert.deepEqual(
     [back?.text, back?.caret, back?.state.index],
     ['newest\nline 2', 0, 0],
   );
-  const older = browse(history, back!.state, -1, {
-    text: back!.text,
-    caret: 0,
-  });
+  const older = must(
+    browse(history, back.state, -1, { text: back.text, caret: 0 }),
+  );
   assert.deepEqual([older?.text, older?.caret], ['older', 0]);
   assert.equal(
-    browse(history, older!.state, -1, { text: 'older', caret: 0 }),
+    browse(history, older.state, -1, { text: 'older', caret: 0 }),
     null,
   );
-  const forward = browse(history, older!.state, 1, { text: 'older', caret: 0 });
+  const forward = must(
+    browse(history, older.state, 1, { text: 'older', caret: 0 }),
+  );
   // Going forward puts the caret at the end.
   assert.deepEqual(
     [forward?.text, forward?.caret],
     ['newest\nline 2', 'newest\nline 2'.length],
   );
-  const draft = browse(history, forward!.state, 1, {
-    text: forward!.text,
+  const draft = browse(history, forward.state, 1, {
+    text: forward.text,
     caret: 0,
   });
   assert.deepEqual(
