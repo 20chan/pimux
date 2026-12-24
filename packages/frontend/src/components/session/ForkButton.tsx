@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Pencil } from 'lucide-react';
-import { createContext, use } from 'react';
+import { Check, Copy, Pencil } from 'lucide-react';
+import { createContext, use, useState } from 'react';
 import { forkSession, sessionPath, waitForSession } from '#/lib/api';
 import { setDraft } from '#/lib/drafts';
+import { copyText } from '#/lib/utils/clipboard';
 import { useSessionBase } from './SessionBaseContext';
 
 /** hostId when the session is headless and connected (pi RPC `fork` is available), else null. */
@@ -32,7 +33,7 @@ export function ForkButton({ entryId }: { entryId: string }) {
     return null;
   }
   return (
-    <span className="float-right ml-2 text-sm">
+    <span>
       <button
         type="button"
         aria-label="edit and resend from here"
@@ -45,5 +46,33 @@ export function ForkButton({ entryId }: { entryId: string }) {
       </button>
       {fork.error && <span className="text-red"> {fork.error.message}</span>}
     </span>
+  );
+}
+
+/** Copies a sent prompt's text as it was typed; a check shows for a moment. */
+export function CopyPromptButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  if (!text) {
+    return null;
+  }
+  return (
+    <button
+      type="button"
+      aria-label="copy prompt"
+      title={copied ? 'copied' : 'copy prompt'}
+      className={
+        copied
+          ? 'text-green cursor-pointer'
+          : 'text-muted hover:text-fg cursor-pointer'
+      }
+      onClick={() =>
+        void copyText(text).then((ok) => {
+          setCopied(ok);
+          setTimeout(() => setCopied(false), 1200);
+        })
+      }
+    >
+      {copied ? <Check size={14} /> : <Copy size={14} />}
+    </button>
   );
 }

@@ -17,6 +17,7 @@ import {
   setModel,
   uploadArtifact,
 } from '#/lib/api';
+import { caretTop } from '#/lib/caret';
 import {
   applyCompletion,
   type Completion,
@@ -29,6 +30,12 @@ import {
 } from '#/lib/completion';
 import { takeDraft } from '#/lib/drafts';
 import type { Access, SessionState } from '#/lib/dtos';
+import {
+  arrowAction,
+  type Browsing,
+  browse,
+  NOT_BROWSING,
+} from '#/lib/history';
 import { buttonClass, dangerButtonClass } from '../ui';
 import { QueueList } from './QueueList';
 
@@ -43,6 +50,8 @@ export interface ComposerProps {
   base: string;
   state: SessionState | null;
   access: Access;
+  /** The session's prompts, newest first, for Up and Down (pi's editor history). */
+  history?: string[];
 }
 
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
@@ -53,7 +62,7 @@ const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
  * Prompts go into pi's own queue, so the terminal shows them too and vice versa.
  * A prompt to an offline session starts pi on it again through the host daemon (server side).
  */
-export function Composer({ base, state, access }: ComposerProps) {
+export function Composer({ base, state, access, history = [] }: ComposerProps) {
   const [text, setText] = useState(() => takeDraft(base));
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -62,6 +71,8 @@ export function Composer({ base, state, access }: ComposerProps) {
   const [caret, setCaret] = useState(0);
   // Where the caret goes after a completion, set right after that render (before any next key reaches the box).
   const placeCaret = useRef<number | null>(null);
+  // Up/Down through the history, as pi's editor: any edit ends it.
+  const browsing = useRef<Browsing>(NOT_BROWSING);
   // The text of the prompt on its way, put back if it fails.
   const sent = useRef('');
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs after the text a completion wrote
@@ -102,6 +113,7 @@ export function Composer({ base, state, access }: ComposerProps) {
       // Cleared at once, so what is typed next is a new prompt; onError puts it back.
       sent.current = text;
       setText('');
+      browsing.current = NOT_BROWSING;
       // pi's built-ins never reach the model as text: some are done here (as the info tab does them), the rest refused.
       const action = attachments.length === 0 ? slashAction(text) : undefined;
       if (action && 'refuse' in action) {
@@ -282,6 +294,7 @@ export function Composer({ base, state, access }: ComposerProps) {
           ref={box}
           value={text}
           onChange={(e) => {
+            browsing.current = NOT_BROWSING;
             setText(e.target.value);
             setCaret(e.target.selectionStart);
           }}
@@ -323,6 +336,49 @@ export function Composer({ base, state, access }: ComposerProps) {
                 completion.dismiss();
                 return;
               }
+            }
+            if (
+              (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+              !(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+            ) {
+              const el = e.currentTarget;
+              const pos = el.selectionStart;
+              if (pos !== el.selectionEnd) {
+                return;
+              }
+              const top = caretTop(el, pos);
+              const action = arrowAction(e.key, {
+                empty: text === '',
+                browsing: browsing.current.index > -1,
+                atStart: pos === 0,
+                firstLine: top === caretTop(el, 0),
+                lastLine: top === caretTop(el, el.value.length),
+              });
+              if (action === 'start' || action === 'end') {
+                e.preventDefault();
+                const at = action === 'start' ? 0 : el.value.length;
+                el.setSelectionRange(at, at);
+                setCaret(at);
+              } else if (action) {
+                e.preventDefault();
+                const step = browse(
+                  history,
+                  browsing.current,
+                  action === 'previous' ? -1 : 1,
+                  { text, caret: pos },
+                );
+                if (step) {
+                  browsing.current = step.state;
+                  setText(step.text);
+                  setCaret(step.caret);
+                  if (step.text === text) {
+                    el.setSelectionRange(step.caret, step.caret);
+                  } else {
+                    placeCaret.current = step.caret;
+                  }
+                }
+              }
+              return;
             }
             if (e.key !== 'Enter') {
               return;

@@ -1,10 +1,11 @@
 import { cn } from '@pi-aggregator/design';
 import type { Prompt } from '#/lib/branch';
 import type { PiEntry, PiMessage, ToolProgress } from '#/lib/dtos';
+import { messageText } from '#/lib/history';
 import { formatDuration, formatTime } from '#/lib/utils';
 import { ContentBlocks } from './ContentBlocks';
 import { FoldedPrompt } from './FoldedPrompt';
-import { ForkButton } from './ForkButton';
+import { CopyPromptButton, ForkButton } from './ForkButton';
 import { Markdown } from './Markdown';
 import { TaggedPromptView, taggedOf } from './TaggedPromptView';
 
@@ -60,7 +61,10 @@ export function MessageView({
             </div>
           )}
           <div className="p-2 bg-fg/10 border-l-2 border-muted">
-            {entryId && <ForkButton entryId={entryId} />}
+            <span className="float-right ml-2 text-sm flex flex-row items-center gap-2">
+              <CopyPromptButton text={messageText(message.content)} />
+              {entryId && <ForkButton entryId={entryId} />}
+            </span>
             <FoldedPrompt>
               {tagged ? (
                 <TaggedPromptView tagged={tagged} />

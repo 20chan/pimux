@@ -20,6 +20,7 @@ import {
 } from '#/components/session';
 import { sessionPath } from '#/lib/api';
 import { allPrompts } from '#/lib/branch';
+import { messageText, promptHistory } from '#/lib/history';
 import { sessionLabel } from '#/lib/utils';
 
 export const Route = createFileRoute('/s/$hostId/$sessionId')({
@@ -52,6 +53,17 @@ function RouteComponent() {
   const prompts = useMemo(
     () => allPrompts(branch, stream.prompts.values(), stream.entries),
     [branch, stream.version],
+  );
+  // Every prompt of the session, loaded or not, as typed: Up and Down in the composer go through them.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the stream mutates; version marks changes
+  const history = useMemo(
+    () =>
+      promptHistory(
+        [...stream.prompts.values()]
+          .sort((a, b) => a.seq - b.seq)
+          .map((r) => messageText(r.entry.message?.content)),
+      ),
+    [stream.version],
   );
   const loadPrompt = async (entryId: string) => {
     const row = stream.prompts.get(entryId);
@@ -117,6 +129,7 @@ function RouteComponent() {
                   base={base}
                   state={stream.state}
                   access={summary.access}
+                  history={history}
                 />
               </div>
             </div>
