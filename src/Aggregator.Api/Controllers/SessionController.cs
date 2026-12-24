@@ -421,28 +421,16 @@ public class SessionController: Controller {
 
   public record McpChange([Required] string op, string? server, bool? enabled, string? exposure);
 
-  // reconnect, login, logout: pi's own /mcp in that pi (prompt access). enabled, exposure: the machine's mcp.json, and
-  // restart: a daemon-run pi started again to apply them (owner).
+  // reconnect, login, logout: pi's own /mcp in that pi (prompt access). enabled, exposure: the machine's mcp.json (owner),
+  // applied by a reload.
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/mcp")]
   public async Task<IActionResult> ChangeMcp(string hostId, string sessionId, [FromBody] McpChange req) {
-    if (req.op is not ("reconnect" or "login" or "logout" or "enabled" or "exposure" or "restart")) {
-      return BadRequest(new { error = "op is reconnect, login, logout, enabled, exposure or restart" });
+    if (req.op is not ("reconnect" or "login" or "logout" or "enabled" or "exposure")) {
+      return BadRequest(new { error = "op is reconnect, login, logout, enabled or exposure" });
     }
-    var owner = req.op is "enabled" or "exposure" or "restart";
+    var owner = req.op is "enabled" or "exposure";
     var (host, session) = await Resolve(hostId, sessionId, owner ? Access.OWNER : Access.DRIVE);
     await Audit.Add(HttpContext.User.UserId(), host.id, session.id, $"mcp.{req.op}{(req.server == null ? "" : $" {req.server}")}");
-    if (req.op == "restart") {
-      // pi writes a session to disk with its first prompt: before that, stopping it would lose it.
-      if ((await Session.PromptStats(host.userId, session.id)).GetValueOrDefault(session.id).prompts == 0) {
-        throw new HttpError(409, "nothing was sent in this session yet, so pi hasn't saved it and can't start it again; a new session gets the change");
-      }
-      await RequireManaged(host, session).Request(new JsonObject { ["type"] = "stop", ["sessionId"] = session.id });
-      for (var i = 0; i < 80 && HostHub.Get(host.userId, session.id) != null; i++) {
-        await Task.Delay(250);
-      }
-      await Revive.Live(host, session, HttpContext.User.UserId(), false);
-      return Ok(new { output = "pi started again" });
-    }
     var live = HostHub.RequireDrivable(host.userId, session.id);
     var message = new JsonObject { ["op"] = req.op, ["server"] = req.server };
     if (req.enabled != null) {
@@ -452,6 +440,21 @@ public class SessionController: Controller {
       message["exposure"] = req.exposure;
     }
     return Content((await McpRequest(live, message)).GetRawText(), "application/json");
+  }
+
+  // pi's /reload in the session's pi (extensions, skills, prompts, themes, context files), as typed in its terminal. The
+  // session drops and comes back while that pi loads again; refused while it works.
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/reload")]
+  public async Task<IActionResult> Reload(string hostId, string sessionId) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    var live = HostHub.RequireDrivable(host.userId, session.id);
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "reload");
+    try {
+      await live.connection.Request(new JsonObject { ["type"] = "reload", ["sessionId"] = session.id });
+    } catch (HttpError e) when (e.Message.StartsWith("unsupported command")) {
+      throw new HttpError(409, "this session's pi runs an older pimux plugin: /reload it once in its terminal (or stop and start it), then the web can");
+    }
+    return NoContent();
   }
 
   static async Task<JsonElement> McpRequest(LiveSession live, JsonObject message) {

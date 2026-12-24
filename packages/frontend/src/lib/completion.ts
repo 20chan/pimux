@@ -76,13 +76,19 @@ export const WEB_COMMANDS = [
     source: 'pimux',
   },
   { name: 'thinking', description: 'Set the thinking level', source: 'pimux' },
+  {
+    name: 'reload',
+    description: 'Reload extensions, skills, prompts, themes and context files',
+    source: 'pimux',
+  },
 ] as const;
 
 export type WebCommand =
   | { command: 'compact'; instructions: string }
   | { command: 'name'; name: string }
   | { command: 'model'; model: string }
-  | { command: 'thinking'; level: string };
+  | { command: 'thinking'; level: string }
+  | { command: 'reload' };
 
 /**
  * pi's own commands (its docs' slash-commands list). RPC prompts can't run them, so pi would hand the text to the model
@@ -148,6 +154,9 @@ export function slashAction(
 
 /** A prompt that is one of WEB_COMMANDS, with what it needs; anything else goes to pi. */
 export function webCommand(text: string): WebCommand | undefined {
+  if (/^\/reload\s*$/.test(text.trim())) {
+    return { command: 'reload' };
+  }
   const m = /^\/(compact|name|model|thinking)(?:\s+([\s\S]*))?$/.exec(
     text.trim(),
   );

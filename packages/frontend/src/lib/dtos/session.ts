@@ -143,8 +143,6 @@ export interface McpStatus {
   servers: McpServer[];
   /** Invalid entries in mcp.json, as pi reports them. */
   errors: string[];
-  /** A change was saved that this pi applies only after /reload (terminal) or a restart (daemon). */
+  /** A change was saved that this pi applies only after /reload. */
   pending: boolean;
-  /** The host daemon runs this pi: pimux can start it again to apply a change. */
-  daemon: boolean;
 }

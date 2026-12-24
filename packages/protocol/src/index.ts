@@ -234,6 +234,8 @@ export type ServerMessage =
       enabled?: boolean;
       exposure?: string;
     }
+  /** pi's /reload in the session's pi (extensions, skills, prompts, themes, context files); refused while it works. */
+  | { type: 'reload'; reqId: string; sessionId: string }
   /** A file attached to a web prompt, written on the machine for the agent to read (base64 `data`). Result: `{ path }`. */
   | {
       type: 'writeAttachment';

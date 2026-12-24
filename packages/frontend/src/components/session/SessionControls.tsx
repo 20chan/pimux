@@ -5,6 +5,7 @@ import {
   compactSession,
   deleteSession,
   fetchModels,
+  reloadSession,
   setHidden,
   setModel,
   stopSession,
@@ -52,6 +53,7 @@ export function SessionControls({
     },
   });
   const stop = useMutation({ mutationFn: () => stopSession(base) });
+  const reload = useMutation({ mutationFn: () => reloadSession(base) });
   const hide = useMutation({
     mutationFn: () =>
       setHidden(base, true, state?.name ?? state?.title ?? undefined),
@@ -66,6 +68,7 @@ export function SessionControls({
     compact.error ??
     remove.error ??
     stop.error ??
+    reload.error ??
     hide.error;
 
   const showActions =
@@ -147,6 +150,17 @@ export function SessionControls({
                 onClick={() => compact.mutate()}
               >
                 {compact.isPending && !drivable ? 'starting pi…' : 'compact'}
+              </button>
+            )}
+            {drivable && (
+              <button
+                type="button"
+                className={buttonClass}
+                title="pi's /reload: extensions, skills, prompts, themes and context files"
+                disabled={reload.isPending || state?.live?.busy}
+                onClick={() => reload.mutate()}
+              >
+                {reload.isPending ? 'reloading…' : 'reload'}
               </button>
             )}
             {owner && state?.daemon && state.connected && (

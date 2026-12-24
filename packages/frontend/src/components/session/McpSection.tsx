@@ -1,7 +1,7 @@
 import { cn } from '@pi-aggregator/design';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { changeMcp, fetchMcp } from '#/lib/api';
+import { changeMcp, fetchMcp, reloadSession } from '#/lib/api';
 import type { Access, McpServer } from '#/lib/dtos';
 import { linkAction, PaneItem, PaneSection } from '../hosts/PaneSection';
 import { buttonClass, inputClass } from '../ui';
@@ -64,6 +64,15 @@ export function McpSection({
     onSuccess: (r) => setOutput(r.output ?? null),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['mcp', base] }),
   });
+  // pi's /reload: pi applies mcp.json again; the session drops and comes back meanwhile.
+  const reload = useMutation({
+    mutationFn: () => reloadSession(base),
+    onSettled: () =>
+      setTimeout(
+        () => queryClient.invalidateQueries({ queryKey: ['mcp', base] }),
+        3000,
+      ),
+  });
   const owner = access === 'owner';
   const canAct = access !== 'read';
   const data = status.data;
@@ -93,22 +102,19 @@ export function McpSection({
       )}
       {data?.pending && (
         <p className="px-(--pane-x) py-1.5 text-xs text-yellow border-b border-muted/30">
-          {data.daemon ? (
-            <>
-              Saved. This pi applies it when it starts again.{' '}
-              {owner && (
-                <button
-                  type="button"
-                  className="underline cursor-pointer"
-                  disabled={change.isPending}
-                  onClick={() => change.mutate({ op: 'restart' })}
-                >
-                  restart pi
-                </button>
-              )}
-            </>
-          ) : (
-            'Saved. This pi applies it after /reload in its terminal.'
+          Saved. This pi applies it when it reloads.{' '}
+          {canAct && (
+            <button
+              type="button"
+              className="underline cursor-pointer"
+              disabled={reload.isPending}
+              onClick={() => reload.mutate()}
+            >
+              {reload.isPending ? 'reloading…' : 'reload'}
+            </button>
+          )}
+          {reload.error && (
+            <span className="text-red"> {reload.error.message}</span>
           )}
         </p>
       )}

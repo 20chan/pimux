@@ -194,13 +194,15 @@ class Runtime {
               : completeCommands(this.pi.getCommands(), message.query)
             : message.type === 'mcp'
               ? await this.mcp(message)
-              : message.type === 'writeAttachment'
-                ? await writeAttachment(
-                    message.sessionId,
-                    message.name,
-                    message.data,
-                  )
-                : await this.mirror.handle(message);
+              : message.type === 'reload'
+                ? this.reload()
+                : message.type === 'writeAttachment'
+                  ? await writeAttachment(
+                      message.sessionId,
+                      message.name,
+                      message.data,
+                    )
+                  : await this.mirror.handle(message);
       this.connection.send({
         type: 'result',
         reqId: message.reqId,
@@ -217,7 +219,25 @@ class Runtime {
     }
   }
 
-  /** A change saved to mcp.json that this pi applies only after /reload (or, run by the daemon, a restart). */
+  /**
+   * pi's /reload from the web: answered at once, then run, since a reload replaces this runtime and its connection
+   * (the session comes back on the new one). pi refuses mid-run, so this does too.
+   */
+  private reload() {
+    if (!this.ctx.isIdle()) {
+      throw new Error('pi is working: reload once it is done');
+    }
+    setTimeout(
+      () =>
+        void this.pi.sendUserMessage('/pimux reload', {
+          expandPromptTemplates: true,
+        }),
+      50,
+    );
+    return { reloading: true };
+  }
+
+  /** A change saved to mcp.json that this pi applies only after /reload. */
   private mcpPending = false;
 
   private async mcp(message: Extract<ServerMessage, { type: 'mcp' }>) {
@@ -271,7 +291,6 @@ class Runtime {
         servers,
         errors: status?.errors ?? [],
         pending: this.mcpPending,
-        daemon: Boolean(process.env.PI_AGG_DAEMON),
       };
     }
     const name = message.server ?? '';
@@ -377,9 +396,10 @@ export default function aggregator(pi: ExtensionAPI) {
   }));
 
   pi.registerCommand('pimux', {
-    description: 'pimux: login [url] | logout | status | dequeue | attach',
+    description:
+      'pimux: login [url] | logout | status | dequeue | attach | reload',
     getArgumentCompletions: (prefix) =>
-      ['login', 'logout', 'status', 'dequeue', 'attach']
+      ['login', 'logout', 'status', 'dequeue', 'attach', 'reload']
         .filter((c) => c.startsWith(prefix))
         .map((c) => ({ value: c, label: c })),
     handler: async (args, ctx) => {
@@ -444,6 +464,17 @@ export default function aggregator(pi: ExtensionAPI) {
           await ctx.switchSession(file);
           return;
         }
+        // pi's /reload, for the web (only a command's ctx may reload): extensions, skills, prompts, themes, context.
+        case 'reload':
+          try {
+            await ctx.reload();
+          } catch (e) {
+            ctx.ui.notify(
+              e instanceof Error ? e.message : String(e),
+              'warning',
+            );
+          }
+          return;
         case 'logout':
           runtime?.stop();
           runtime = null;

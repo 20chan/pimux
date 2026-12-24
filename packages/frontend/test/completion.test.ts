@@ -110,10 +110,9 @@ test('slash actions: web commands run here, pi built-ins never reach the model, 
     refuse: '/model needs a value: pick one from the list',
     complete: 'model',
   });
-  assert.match(
-    (slashAction('/reload') as { refuse: string }).refuse,
-    /only in its terminal/,
-  );
+  // Done by the web app, as pi's own /reload.
+  assert.deepEqual(slashAction('/reload'), { command: 'reload' });
+  assert.equal(webCommand('/reload now'), undefined);
   assert.match(
     (slashAction('/new now') as { refuse: string }).refuse,
     /only in its terminal/,

@@ -129,6 +129,10 @@ export const fetchArtifacts = (base: string) =>
 export const fetchHostFile = (base: string, path: string) =>
   api<ArtifactInfo>(`${base}/files`, { method: 'POST', body: { path } });
 
+/** pi's /reload in the session's pi: it drops and comes back while pi loads again. */
+export const reloadSession = (base: string) =>
+  api<void>(`${base}/reload`, { method: 'POST' });
+
 export const stopSession = (base: string) =>
   api<void>(`${base}/stop`, { method: 'POST' });
 
@@ -168,6 +172,5 @@ export const changeMcp = (
   body:
     | { op: 'reconnect' | 'login' | 'logout'; server: string }
     | { op: 'enabled'; server: string; enabled: boolean }
-    | { op: 'exposure'; server: string; exposure: McpServer['exposure'] }
-    | { op: 'restart' },
+    | { op: 'exposure'; server: string; exposure: McpServer['exposure'] },
 ) => api<{ output?: string }>(`${base}/mcp`, { method: 'POST', body });

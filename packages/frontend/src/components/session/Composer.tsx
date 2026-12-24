@@ -11,6 +11,7 @@ import {
   completeFiles,
   type DeliverAs,
   fetchModels,
+  reloadSession,
   renameSession,
   restoreQueue,
   sendPrompt,
@@ -139,6 +140,8 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
           return setModel(base, { model: local.model });
         case 'thinking':
           return setModel(base, { thinking: local.level });
+        case 'reload':
+          return reloadSession(base);
       }
       return sendPrompt(base, {
         text,

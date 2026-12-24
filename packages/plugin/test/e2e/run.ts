@@ -2377,7 +2377,7 @@ try {
   );
 
   await step(
-    "a session's MCP servers, as pi's /mcp: state from pi, reconnect, on/off and exposure saved to mcp.json, restart",
+    "a session's MCP servers, as pi's /mcp: state from pi, reconnect, on/off and exposure saved to mcp.json, applied by /reload from the web",
     async () => {
       const { readFile, rm, writeFile } = await import('node:fs/promises');
       const mcpFile = join(dirs?.agentDir as string, 'mcp.json');
@@ -2413,7 +2413,6 @@ try {
           exact: boolean;
           servers: Server[];
           pending: boolean;
-          daemon: boolean;
         };
         const status = () => web.req<Status>('GET', mcpBase);
         const settled = await waitFor(
@@ -2434,7 +2433,6 @@ try {
           true,
           'a daemon-run pi reports its own state',
         );
-        assert.equal(settled.daemon, true);
         const fake = settled.servers.find((x) => x.name === 'fake');
         assert.equal(fake?.tools, 1);
         assert.equal(fake?.exposure, 'codemode');
@@ -2484,33 +2482,22 @@ try {
           /no such MCP server/,
         );
 
-        // Started again, pi applies them; not before pi saved the session (its first prompt).
-        await assert.rejects(
-          web.req('POST', mcpBase, { op: 'restart' }),
-          /nothing was sent/,
-        );
+        // pi's /reload from the web applies them, even before the session's first prompt (nothing restarts).
         await web.req(
           'POST',
-          `/api/hosts/${hostId()}/sessions/${sessionId}/prompt`,
-          {
-            text: 'hello mcp',
-            deliverAs: 'steer',
-          },
+          `/api/hosts/${hostId()}/sessions/${sessionId}/reload`,
         );
-        await waitFor('mcp session reply', async () =>
-          (await managedTexts(sessionId)).some(
-            ([, , t]) => t === 'echo: hello mcp',
-          ),
-        );
-        await web.req('POST', mcpBase, { op: 'restart' });
         const applied = await waitFor(
-          'applied after the restart',
+          'applied after the reload',
           async () => {
             const s = await status().catch(() => null);
             const byName = new Map(s?.servers.map((x) => [x.name, x]));
+            // The reloaded pi: nothing pending, and broken off in pi itself (no state), not only in the file.
             return (
+              s?.pending === false &&
               byName.get('fake')?.state === 'connected' &&
               byName.get('broken')?.enabled === false &&
+              byName.get('broken')?.state === undefined &&
               s
             );
           },
@@ -2522,7 +2509,10 @@ try {
           'direct',
         );
         await assert.rejects(
-          bob.req('POST', mcpBase, { op: 'restart' }),
+          bob.req(
+            'POST',
+            `/api/hosts/${hostId()}/sessions/${sessionId}/reload`,
+          ),
           /403|404/,
         );
         await web.req(
