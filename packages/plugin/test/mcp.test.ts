@@ -60,6 +60,7 @@ test('mcpConfig: a project entry replaces the user one, or only overrides enable
       mcpServers: {
         docs: {
           url: 'https://example.com/mcp',
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: mcp.json's own variable syntax
           headers: { Authorization: 'Bearer ${T}' },
         },
         tools: { command: 'uvx', args: ['tools-mcp'], env: { KEY: 'secret' } },
