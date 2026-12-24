@@ -397,6 +397,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-24 · UI · Session files tab: oldest first, opens scrolled to the newest (the pane kept the prompts tab's scroll); the "path on the host" fetch field is gone (fetching a file from a `read` tool call stays).
 - 2026-12-24 · UI · A prompt recalled with Up/Down shows muted in the composer until it is edited or sent.
 - 2026-12-24 · UI · Copy button on sent prompts; Up/Down prompt history in the composer as pi's editor (D47). The transcript still shows a prompt's single line breaks joined (Markdown).
 - 2026-12-24 · UI · Machines page redone like the sessions page: table, details beside it (info, widgets, packages, shares), pi version per machine, package versions and updates, `pi update self`, pairing line with the login command (D45). Middle dots and em dashes gone from the UI (D46). e2e 59/59 (also from the bundle). README previews retaken with it.

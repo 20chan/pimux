@@ -1,7 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { fetchArtifacts, fetchHostFile } from '#/lib/api';
-import { buttonClass, inputClass } from '../ui';
+import { useQuery } from '@tanstack/react-query';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { fetchArtifacts } from '#/lib/api';
 import { ImagePreview } from './ImageBlock';
 import { useArtifactUrl, useSessionBase } from './SessionBaseContext';
 
@@ -12,11 +11,10 @@ const formatSize = (bytes: number) =>
       ? `${(bytes / 1024).toFixed(1)} KB`
       : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
-export function ArtifactsPanel({ canFetch }: { canFetch: boolean }) {
+/** The session's images and files, oldest first: it opens at the end, on the newest. */
+export function ArtifactsPanel() {
   const base = useSessionBase();
   const artifactUrl = useArtifactUrl();
-  const queryClient = useQueryClient();
-  const [path, setPath] = useState('');
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(
     null,
   );
@@ -24,51 +22,30 @@ export function ArtifactsPanel({ canFetch }: { canFetch: boolean }) {
     queryKey: ['artifacts', base],
     queryFn: () => fetchArtifacts(base),
   });
-  const fetchFile = useMutation({
-    mutationFn: () => fetchHostFile(base, path),
-    onSuccess: () => {
-      setPath('');
-      void queryClient.invalidateQueries({ queryKey: ['artifacts', base] });
-    },
-  });
+  const list = [...(artifacts.data ?? [])].sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt),
+  );
+  const end = useRef<HTMLDivElement>(null);
+  // The pane keeps its scroll from the tab before (the prompts' is at their end): its end, the newest, goes in view.
+  // Only the pane scrolls, not the page around it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again when files come in
+  useLayoutEffect(() => {
+    let pane = end.current?.parentElement ?? null;
+    while (pane && !/auto|scroll/.test(getComputedStyle(pane).overflowY)) {
+      pane = pane.parentElement;
+    }
+    if (pane) {
+      pane.scrollTop = pane.scrollHeight;
+    }
+  }, [list.length]);
 
   return (
     <div className="space-y-2">
-      {canFetch && (
-        <form
-          className="flex flex-row gap-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (path.trim()) {
-              fetchFile.mutate();
-            }
-          }}
-        >
-          <input
-            className={`${inputClass} flex-1`}
-            placeholder="path on the host"
-            title="absolute, or relative to the session directory"
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-            aria-label="file path"
-          />
-          <button
-            type="submit"
-            className={buttonClass}
-            disabled={fetchFile.isPending}
-          >
-            fetch
-          </button>
-        </form>
-      )}
-      {fetchFile.error && (
-        <div className="text-red">{fetchFile.error.message}</div>
-      )}
       {artifacts.data?.length === 0 && (
         <div className="text-muted">No images or files yet.</div>
       )}
       <div className="grid grid-cols-3 gap-1.5">
-        {artifacts.data?.map((a) =>
+        {list.map((a) =>
           a.mime.startsWith('image/') && a.mime !== 'image/svg+xml' ? (
             <button
               key={a.id}
@@ -102,6 +79,7 @@ export function ArtifactsPanel({ canFetch }: { canFetch: boolean }) {
           ),
         )}
       </div>
+      <div ref={end} />
       {preview && (
         <ImagePreview {...preview} onClose={() => setPreview(null)} />
       )}

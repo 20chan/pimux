@@ -297,11 +297,7 @@ export function SessionInspector(props: SessionInspectorProps) {
         )}
         {shown === 'files' && (
           <div className="px-(--pane-x) py-2">
-            <ArtifactsPanel
-              canFetch={
-                props.access === 'owner' && Boolean(props.state?.connected)
-              }
-            />
+            <ArtifactsPanel />
           </div>
         )}
         {shown === 'info' && <Info {...props} />}
