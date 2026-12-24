@@ -399,6 +399,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-24 · UI · Attachments: files over 20 MB are refused in the composer with their size (the upload used to break mid-way: Kestrel stops reading, the proxy answered 502); a repeated file (the server's id is the content's) isn't attached twice and says so, since a browser can hand over the previous clipboard image on a second paste (seen: pi got the first pasted image twice). Kestrel's own 413 reads "too large" when it gets through.
 - 2026-12-24 · UI · `/reload` from the web (composer, info tab, MCP note), as pi's own reload through `/pimux reload` (D49); the MCP restart is gone. Pi with an older plugin need one `/reload` in their terminal (or a restart) first. e2e 60/60.
 - 2026-12-24 · UI · MCP servers in the session's info tab, like pi's /mcp: state, tools, errors, exposure, reconnect, sign in/out, on/off, restart to apply (D48). e2e 60/60 with a fake MCP server. Terminal pi show tool counts, not sign-ins or errors (pi gives extensions no MCP state). mcp.json is rewritten whole with 2-space indentation.
 - 2026-12-24 · UI · Session files tab: oldest first, opens scrolled to the newest (the pane kept the prompts tab's scroll); the "path on the host" fetch field is gone (fetching a file from a `read` tool call stays).

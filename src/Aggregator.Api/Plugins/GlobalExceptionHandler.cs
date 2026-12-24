@@ -12,6 +12,8 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger): IEx
     var status = exception switch {
       UnauthorizedAccessException => 401,
       HttpError e => e.status,
+      // Kestrel's own refusals, e.g. 413 for a body over the upload limit.
+      BadHttpRequestException e => e.StatusCode,
       _ => 500,
     };
     if (status == 500) {
@@ -21,7 +23,12 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger): IEx
     context.Response.StatusCode = status;
     context.Response.ContentType = "application/json";
 
-    var result = JsonSerializer.Serialize(new { error = status == 500 ? "internal error" : exception.Message });
+    var message = status switch {
+      500 => "internal error",
+      413 => "too large: files are 20 MB at most",
+      _ => exception.Message,
+    };
+    var result = JsonSerializer.Serialize(new { error = message });
     await context.Response.WriteAsync(result, cancellationToken);
 
     return true;

@@ -56,6 +56,8 @@ export interface ComposerProps {
 }
 
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+// The server's limit for an upload (SessionController.MAX_UPLOAD_BYTES).
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
 /**
  * pi's editor on the web: Enter sends (steers while the agent works), Alt+Enter queues a follow-up,
@@ -66,6 +68,8 @@ const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 export function Composer({ base, state, access, history = [] }: ComposerProps) {
   const [text, setText] = useState(() => takeDraft(base));
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  // Ids attached now, for a repeated upload (kept in step with `attachments`).
+  const attached = useRef(new Set<string>());
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -160,12 +164,29 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
         }
       }
       setAttachments([]);
+      attached.current.clear();
     },
   });
   const upload = useMutation({
     mutationFn: async (files: File[]) => {
+      const problems: string[] = [];
       for (const file of files) {
+        const name = file.name || 'file';
+        if (file.size > MAX_UPLOAD_BYTES) {
+          problems.push(
+            `${name} is ${(file.size / 1024 / 1024).toFixed(1)} MB; files are 20 MB at most`,
+          );
+          continue;
+        }
         const { id } = await uploadArtifact(base, file);
+        // The same bytes get the same id: a browser can hand over the previous clipboard image again on a paste.
+        if (attached.current.has(id)) {
+          problems.push(
+            `${name} is the same as a file already attached (if you pasted a new image, copy it again)`,
+          );
+          continue;
+        }
+        attached.current.add(id);
         setAttachments((list) => [
           ...list,
           {
@@ -173,9 +194,12 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
             url: file.type.startsWith('image/')
               ? URL.createObjectURL(file)
               : null,
-            name: file.name || 'file',
+            name,
           },
         ]);
+      }
+      if (problems.length > 0) {
+        throw new Error(problems.join('; '));
       }
     },
   });
@@ -271,9 +295,10 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
                 type="button"
                 aria-label="remove attachment"
                 className="absolute -top-1 -right-1 bg-bg border border-fg cursor-pointer"
-                onClick={() =>
-                  setAttachments((list) => list.filter((x) => x.id !== a.id))
-                }
+                onClick={() => {
+                  attached.current.delete(a.id);
+                  setAttachments((list) => list.filter((x) => x.id !== a.id));
+                }}
               >
                 <X size={14} />
               </button>
