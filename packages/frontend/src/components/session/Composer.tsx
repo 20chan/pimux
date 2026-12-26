@@ -38,6 +38,11 @@ import {
   browse,
   NOT_BROWSING,
 } from '#/lib/history';
+import {
+  rememberedStatuses,
+  rememberStatuses,
+  statusEntries,
+} from '#/lib/statusLine';
 import { buttonClass, dangerButtonClass } from '../ui';
 import { QueueList } from './QueueList';
 
@@ -529,7 +534,7 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
           )}
         </div>
       </div>
-      <StatusLine statuses={state?.statuses} />
+      <StatusLine base={base} state={state} />
     </div>
   );
 }
@@ -814,21 +819,58 @@ function CompletionList({
 }
 
 /** What the session's extensions show in pi's footer, as pi orders them (by key), in theme colors. */
+// pi sends its statuses a moment after it connects: empty only counts after this long.
+const STATUS_GRACE_MS = 5000;
+
+/**
+ * pi's footer statuses under the box. While pi isn't running (or has just started), the line it showed last time
+ * stands in, muted, so the composer keeps its height; a session known to show none gets none.
+ */
 function StatusLine({
-  statuses,
+  base,
+  state,
 }: {
-  statuses: Record<string, string> | null | undefined;
+  base: string;
+  state: SessionState | null;
 }) {
-  const entries = Object.entries(statuses ?? {})
-    .filter(([, text]) => text.trim() !== '')
-    .sort(([a], [b]) => a.localeCompare(b));
+  const hostId = /\/hosts\/([^/]+)\//.exec(base)?.[1];
+  const connected = Boolean(state?.connected);
+  const live = connected ? statusEntries(state?.statuses) : [];
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    setSettled(false);
+    if (!connected) {
+      return;
+    }
+    const timer = setTimeout(() => setSettled(true), STATUS_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [connected]);
+  const liveKey = JSON.stringify(live);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: liveKey stands for live
+  useEffect(() => {
+    if (connected && (live.length > 0 || settled)) {
+      rememberStatuses(localStorage, base, hostId, Object.fromEntries(live));
+    }
+  }, [base, hostId, connected, settled, liveKey]);
+  const standIn =
+    live.length === 0 && (!connected || !settled)
+      ? statusEntries(rememberedStatuses(localStorage, base, hostId))
+      : [];
+  const entries = live.length > 0 ? live : standIn;
   if (entries.length === 0) {
     return null;
   }
   return (
     <div
-      className="flex flex-row flex-wrap gap-x-3 px-0.5 text-xs text-muted"
-      title="statuses the session's extensions show (pi's footer)"
+      className={cn(
+        'flex flex-row flex-wrap gap-x-3 px-0.5 text-xs text-muted',
+        live.length === 0 && 'opacity-50',
+      )}
+      title={
+        live.length > 0
+          ? "statuses the session's extensions show (pi's footer)"
+          : 'as pi showed them last: it is not running yet'
+      }
     >
       {entries.map(([key, text]) => (
         <span key={key} className="whitespace-nowrap">

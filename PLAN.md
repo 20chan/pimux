@@ -399,6 +399,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-26 · UI · The status line keeps its place while pi isn't running: the line the session (else another on its machine) last showed stands in, muted, until pi reports its own; a session seen without one shows none (an empty line counts after 5 s, as pi sends statuses just after it connects). Remembered in the browser (localStorage, `lib/statusLine.ts`).
 - 2026-12-26 · UI · Composer: as much space under the status line as between the prompt box and it (4px; iPhones add their home bar's inset).
 - 2026-12-26 · UI · A send's error (and "start pi anyway") shows above the prompt box, so the box and status line stay at the bottom; editing the prompt clears it.
 - 2026-12-24 · UI · The session's side pane (and the machines page's) is a new one per session or machine: switching no longer keeps the last one's scroll, so prompts open on the current prompt and files on the newest.
