@@ -322,6 +322,18 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
         restoring={restore.isPending}
       />
       {/* One box: the prompt, then its buttons in the bottom right corner. */}
+      {/* Above the box: the composer sits at the bottom, so this grows upward and the box stays put. */}
+      {error && <div className="text-red text-sm">{error.message}</div>}
+      {maybeOpen && (
+        <button
+          type="button"
+          className={dangerButtonClass}
+          disabled={send.isPending}
+          onClick={() => send.mutate({ deliverAs: 'steer', force: true })}
+        >
+          start pi anyway and send
+        </button>
+      )}
       <div className="relative border border-muted/60 focus-within:border-fg">
         {completion.open && (
           <CompletionList
@@ -335,6 +347,10 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
           onChange={(e) => {
             browsing.current = NOT_BROWSING;
             setRecalled(false);
+            // A refusal or failure is about what was sent: editing again clears it.
+            if (send.error) {
+              send.reset();
+            }
             setText(e.target.value);
             setCaret(e.target.selectionStart);
           }}
@@ -513,17 +529,6 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
         </div>
       </div>
       <StatusLine statuses={state?.statuses} />
-      {error && <div className="text-red text-sm">{error.message}</div>}
-      {maybeOpen && (
-        <button
-          type="button"
-          className={dangerButtonClass}
-          disabled={send.isPending}
-          onClick={() => send.mutate({ deliverAs: 'steer', force: true })}
-        >
-          start pi anyway and send
-        </button>
-      )}
     </div>
   );
 }

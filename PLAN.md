@@ -399,6 +399,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-26 · UI · A send's error (and "start pi anyway") shows above the prompt box, so the box and status line stay at the bottom; editing the prompt clears it.
 - 2026-12-24 · UI · The session's side pane (and the machines page's) is a new one per session or machine: switching no longer keeps the last one's scroll, so prompts open on the current prompt and files on the newest.
 - 2026-12-24 · UI · Files tab lists only files a prompt sent and what pi produced: composer uploads start unsent (user migration `ArtifactSent` 1797340000), a prompt marks its files sent, taking one out of the composer deletes it, unsent ones go after a day (hourly job).
 - 2026-12-24 · plugin · MCP status with an unreachable server: pi's /mcp waits on it up to a minute, so pimux answers after 6 s with the servers it hasn't heard of as connecting ("pi is still connecting its servers") and asks again every 3 s; the late answer is caught (notices are now matched: /mcp's status, or the server's name for reconnect/sign-in) instead of landing in the transcript. The "runs in a terminal" note shows only for a terminal pi.
