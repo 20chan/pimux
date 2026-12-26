@@ -257,7 +257,8 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
     // biome-ignore lint/a11y/noStaticElementInteractions: a drop zone for files; the button and the paste do the same
     <div
       className={cn(
-        'py-2 space-y-1',
+        // As much below the last line (the status line) as between the box and it.
+        'pt-2 pb-1 space-y-1',
         dragging && 'outline outline-1 outline-dashed outline-muted',
       )}
       onDragOver={(e) => {

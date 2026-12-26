@@ -399,6 +399,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-26 · UI · Composer: as much space under the status line as between the prompt box and it (4px; iPhones add their home bar's inset).
 - 2026-12-26 · UI · A send's error (and "start pi anyway") shows above the prompt box, so the box and status line stay at the bottom; editing the prompt clears it.
 - 2026-12-24 · UI · The session's side pane (and the machines page's) is a new one per session or machine: switching no longer keeps the last one's scroll, so prompts open on the current prompt and files on the newest.
 - 2026-12-24 · UI · Files tab lists only files a prompt sent and what pi produced: composer uploads start unsent (user migration `ArtifactSent` 1797340000), a prompt marks its files sent, taking one out of the composer deletes it, unsent ones go after a day (hourly job).
