@@ -2577,6 +2577,98 @@ try {
   );
 
   await step(
+    "a session whose folder is gone: pi can't start it, moving it to another folder fixes it",
+    async () => {
+      const { mkdtemp, rm } = await import('node:fs/promises');
+      const { tmpdir } = await import('node:os');
+      const place = await mkdtemp(join(tmpdir(), 'agg-e2e-move-'));
+      const { sessionId } = await web.req<{ sessionId: string }>(
+        'POST',
+        `/api/hosts/${hostId()}/spawn`,
+        { cwd: place },
+      );
+      const sBase = `/api/hosts/${hostId()}/sessions/${sessionId}`;
+      await waitFor(
+        'live',
+        async () =>
+          (await web.req<Summary>('GET', sBase).catch(() => null))?.connected,
+      );
+      await web.req('POST', `${sBase}/prompt`, {
+        text: 'before the move',
+        deliverAs: 'steer',
+      });
+      await waitFor('reply', async () =>
+        (await managedTexts(sessionId)).some(
+          ([, , t]) => t === 'echo: before the move',
+        ),
+      );
+      await assert.rejects(
+        web.req('POST', `${sBase}/move`, { cwd: dirs?.cwd }),
+        /stop it first/,
+      );
+      await web.req('POST', `${sBase}/stop`);
+      await waitFor(
+        'stopped',
+        async () => !(await web.req<Summary>('GET', sBase)).connected,
+      );
+
+      await rm(place, { recursive: true });
+      await assert.rejects(
+        web.req('POST', `${sBase}/prompt`, {
+          text: 'where am I',
+          deliverAs: 'steer',
+        }),
+        /folder is gone/,
+      );
+      await assert.rejects(
+        web.req('POST', `${sBase}/move`, { cwd: '/definitely/missing' }),
+        /not a directory/,
+      );
+      await assert.rejects(
+        bob.req('POST', `${sBase}/move`, { cwd: dirs?.cwd }),
+        /403|404/,
+      );
+      const moved = await web.req<{ cwd: string }>('POST', `${sBase}/move`, {
+        cwd: dirs?.cwd,
+      });
+      assert.equal(moved.cwd, dirs?.cwd);
+      assert.equal((await web.req<Summary>('GET', sBase)).cwd, dirs?.cwd);
+
+      // pi starts again, in the new folder, with its history.
+      await web.req('POST', `${sBase}/prompt`, {
+        text: 'after the move',
+        deliverAs: 'steer',
+      });
+      await waitFor(
+        'reply after the move',
+        async () =>
+          (await managedTexts(sessionId)).some(
+            ([, , t]) => t === 'echo: after the move',
+          ),
+        60_000,
+      );
+      assert.ok(
+        (await managedTexts(sessionId)).some(
+          ([, , t]) => t === 'echo: before the move',
+        ),
+      );
+      const list = await web
+        .req<{ id: string; file: string }[]>(
+          'GET',
+          `/api/hosts/${hostId()}/resumable`,
+        )
+        .catch(() => []);
+      assert.ok(
+        !list.some(
+          (r) => r.id === sessionId && r.file.includes('agg-e2e-move-'),
+        ),
+        'no file left in the old folder',
+      );
+      await web.req('POST', `${sBase}/stop`);
+    },
+  );
+
+  await step(
     'agent to agent: a pi starts and prompts a session on a machine that allows agents, and gets its reply',
     async () => {
       const prompt = (text: string) =>

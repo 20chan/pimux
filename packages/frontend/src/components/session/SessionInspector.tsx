@@ -3,11 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { setSessionInbox } from '#/lib/api';
+import { moveSession, setSessionInbox } from '#/lib/api';
 import type { Prompt } from '#/lib/branch';
 import type { Access, SessionState, SessionSummary } from '#/lib/dtos';
 import { formatBytes, formatDateShortTime, homePath } from '#/lib/utils';
 import { sessionQueryOptions, sessionWidgetsQueryOptions } from '../queries';
+import { buttonClass, inputClass } from '../ui';
 import { WidgetCard, WidgetsTab } from '../widgets';
 import { ArtifactsPanel } from './ArtifactsPanel';
 import { McpSection } from './McpSection';
@@ -96,6 +97,60 @@ function InboxSetting({
   );
 }
 
+/** Points a closed session at another folder on its machine (pi's session file and its folder for it). */
+function MoveEditor({
+  base,
+  cwd,
+  onDone,
+}: {
+  base: string;
+  cwd: string;
+  onDone: () => void;
+}) {
+  const [value, setValue] = useState(cwd);
+  const queryClient = useQueryClient();
+  const move = useMutation({
+    mutationFn: () => moveSession(base, value.trim()),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      onDone();
+    },
+  });
+  return (
+    <form
+      className="flex flex-row flex-wrap items-center gap-1 min-w-0 flex-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        move.mutate();
+      }}
+    >
+      <input
+        className={`${inputClass} flex-1 min-w-40`}
+        value={value}
+        placeholder="~/repo/project"
+        aria-label="new working directory"
+        // biome-ignore lint/a11y/noAutofocus: opened by an explicit click on move
+        autoFocus
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => e.key === 'Escape' && onDone()}
+      />
+      <button
+        type="submit"
+        className={buttonClass}
+        disabled={move.isPending || !value.trim() || value.trim() === cwd}
+      >
+        {move.isPending ? 'moving…' : 'move'}
+      </button>
+      <button type="button" className={buttonClass} onClick={onDone}>
+        cancel
+      </button>
+      {move.error && (
+        <span className="text-red text-sm w-full">{move.error.message}</span>
+      )}
+    </form>
+  );
+}
+
 function Info({
   summary,
   state,
@@ -106,6 +161,7 @@ function Info({
   const waiting = s.live?.waitingUi;
   const context = s.live?.context;
   const [renaming, setRenaming] = useState(false);
+  const [moving, setMoving] = useState(false);
   return (
     <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 items-baseline px-(--pane-x) py-2 text-sm [&>dt]:text-muted [&>dd]:min-w-0">
       <dt>name</dt>
@@ -147,7 +203,29 @@ function Info({
       <dt>host</dt>
       <dd>{summary.hostName}</dd>
       <dt>directory</dt>
-      <dd className="break-all">{homePath(s.cwd)}</dd>
+      <dd>
+        {moving ? (
+          <MoveEditor
+            base={base}
+            cwd={homePath(s.cwd)}
+            onDone={() => setMoving(false)}
+          />
+        ) : (
+          <div className="flex flex-row items-baseline gap-2">
+            <span className="break-all">{homePath(s.cwd)}</span>
+            {access === 'owner' && !s.connected && !s.readOnly && (
+              <button
+                type="button"
+                title="its folder was moved or deleted: point the session at another one"
+                className="ml-auto shrink-0 text-muted underline cursor-pointer hover:text-fg"
+                onClick={() => setMoving(true)}
+              >
+                move
+              </button>
+            )}
+          </div>
+        )}
+      </dd>
       {summary.createdAt && (
         <>
           <dt>started</dt>

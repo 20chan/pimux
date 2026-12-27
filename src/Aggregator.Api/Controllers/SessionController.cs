@@ -411,6 +411,36 @@ public class SessionController: Controller {
     return NoContent();
   }
 
+  public record MoveRequest([Required] string cwd);
+
+  // A closed session to another working directory (its own was moved or deleted): the host daemon rewrites pi's session
+  // file for it, and the session lists the new one. Owner: it changes files on the machine.
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/move")]
+  public async Task<IActionResult> Move(string hostId, string sessionId, [FromBody] MoveRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.OWNER);
+    if (session.parentSessionId != null) {
+      return Conflict(new { error = "a subagent session follows its parent" });
+    }
+    if (HostHub.Get(host.userId, session.id) != null) {
+      return Conflict(new { error = "pi runs this session: stop it first (a running pi would write on)" });
+    }
+    var cwd = req.cwd.Trim();
+    if (cwd.Length == 0 || cwd.Length > 1000 || cwd.Contains('\0')) {
+      return BadRequest(new { error = "a folder path" });
+    }
+    var daemon = HostHub.Daemon(host.id)
+      ?? throw new HttpError(409, $"{host.name} has no host daemon to move it");
+    var file = (await daemon.Request(new JsonObject { ["type"] = "listResumable" })).EnumerateArray()
+      .Where(s => s.GetProperty("id").GetString() == session.id)
+      .Select(s => s.GetProperty("file").GetString())
+      .FirstOrDefault() ?? throw new HttpError(409, $"the session file is no longer on {host.name}");
+    var moved = await daemon.Request(new JsonObject { ["type"] = "moveSession", ["file"] = file, ["cwd"] = cwd });
+    var to = moved.GetProperty("cwd").GetString()!;
+    await Session.Upsert(host.userId, session with { cwd = to });
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, $"move {to}");
+    return Ok(new { cwd = to });
+  }
+
   // The session's MCP servers, as pi's /mcp shows them: asked of its running pi.
   [HttpGet("hosts/{hostId}/sessions/{sessionId}/mcp")]
   public async Task<IActionResult> Mcp(string hostId, string sessionId) {

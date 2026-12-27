@@ -133,6 +133,10 @@ export const fetchArtifacts = (base: string) =>
 export const fetchHostFile = (base: string, path: string) =>
   api<ArtifactInfo>(`${base}/files`, { method: 'POST', body: { path } });
 
+/** A closed session to another working directory (its own is gone). */
+export const moveSession = (base: string, cwd: string) =>
+  api<{ cwd: string }>(`${base}/move`, { method: 'POST', body: { cwd } });
+
 /** pi's /reload in the session's pi: it drops and comes back while pi loads again. */
 export const reloadSession = (base: string) =>
   api<void>(`${base}/reload`, { method: 'POST' });

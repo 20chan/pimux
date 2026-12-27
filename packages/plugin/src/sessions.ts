@@ -1,5 +1,13 @@
 import { accessSync, constants, createReadStream, statSync } from 'node:fs';
-import { readdir, readFile, readlink } from 'node:fs/promises';
+import {
+  mkdir,
+  readdir,
+  readFile,
+  readlink,
+  rename,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { basename, delimiter, join, sep } from 'node:path';
 import {
   type ImportedSession,
@@ -227,4 +235,44 @@ export async function piProcessesIn(
     }
   }
   return found;
+}
+
+/** pi's folder for a directory's sessions (session-manager's getDefaultSessionDir): `--` the path with `/` as `-` `--`. */
+export const sessionDirFor = (agentDir: string, cwd: string) =>
+  join(
+    agentDir,
+    'sessions',
+    `--${cwd.replace(/^[/\\]/, '').replace(/[/\\:]/g, '-')}--`,
+  );
+
+/**
+ * Moves a session to another working directory, as pi records it: the `cwd` of its header (the first line), and the
+ * file into pi's folder for that directory, so `--continue` and the picker find it there. History and id stay. The new
+ * file is written whole before the old one goes. Not while a pi has it open (it would write on).
+ */
+export async function moveSession(agentDir: string, file: string, cwd: string) {
+  const text = await readFile(file, 'utf8');
+  const end = text.indexOf('\n');
+  const header = JSON.parse(end < 0 ? text : text.slice(0, end)) as {
+    type?: string;
+    cwd?: string;
+  };
+  if (header.type !== 'session') {
+    throw new Error('not a pi session file (no session header)');
+  }
+  const from = header.cwd;
+  header.cwd = cwd;
+  const dir = sessionDirFor(agentDir, cwd);
+  await mkdir(dir, { recursive: true });
+  const target = join(dir, basename(file));
+  const temp = `${target}.pimux-${process.pid}`;
+  await writeFile(
+    temp,
+    JSON.stringify(header) + (end < 0 ? '\n' : text.slice(end)),
+  );
+  await rename(temp, target);
+  if (target !== file) {
+    await unlink(file);
+  }
+  return { file: target, from, cwd };
 }

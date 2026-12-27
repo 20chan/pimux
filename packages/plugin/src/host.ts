@@ -35,6 +35,7 @@ import {
 import { RpcProcess, type RpcRecord } from './rpc.ts';
 import {
   findPi,
+  moveSession,
   piProcessesIn,
   readSession,
   type Scan,
@@ -267,6 +268,8 @@ class HostDaemon {
       }
       case 'packages':
         return await this.packages(message.op, message.source);
+      case 'moveSession':
+        return await this.moveSession(message.file, message.cwd);
       case 'readSession':
         return await readSession(this.sessionFile(message.file), message.start);
       case 'spawn':
@@ -373,11 +376,8 @@ class HostDaemon {
     }
   }
 
-  private async spawn(
-    cwdInput: string,
-    sessionFile?: string,
-    force = false,
-  ): Promise<SpawnResult> {
+  /** A folder on this machine as the web names it (`~` for home), which must exist. */
+  private async directory(cwdInput: string) {
     const cwd = resolve(
       cwdInput === '~'
         ? homedir()
@@ -388,6 +388,30 @@ class HostDaemon {
     if (!(await stat(cwd).catch(() => null))?.isDirectory()) {
       throw new Error(`${cwdInput} is not a directory on ${hostname()}`);
     }
+    return cwd;
+  }
+
+  /** A closed session to another folder (its own one is gone): pi's header and folder for it, as pi would have. */
+  private async moveSession(file: string, cwdInput: string) {
+    const path = this.sessionFile(file);
+    if ([...this.managed].some((m) => m.sessionFile === path)) {
+      throw new Error('pi runs this session: stop it first');
+    }
+    return await moveSession(agentDir(), path, await this.directory(cwdInput));
+  }
+
+  private async spawn(
+    cwdInput: string,
+    sessionFile?: string,
+    force = false,
+  ): Promise<SpawnResult> {
+    const cwd = await this.directory(cwdInput).catch((e: Error) => {
+      throw sessionFile
+        ? new Error(
+            `${e.message}: this session's folder is gone (moved or deleted). Move the session to another folder in its info tab.`,
+          )
+        : e;
+    });
     if (sessionFile) {
       if (!isAbsolute(sessionFile) || !sessionFile.endsWith('.jsonl')) {
         throw new Error('sessionFile must be an absolute .jsonl path');

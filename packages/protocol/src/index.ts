@@ -261,6 +261,8 @@ export type ServerMessage =
   | { type: 'listResumable'; reqId: string }
   /** Result data: `ImportedSession`, one page of entries from index `start` (default 0). */
   | { type: 'readSession'; reqId: string; file: string; start?: number }
+  /** A closed session to another folder (its own is gone): its header's cwd, and its file into pi's folder for it. */
+  | { type: 'moveSession'; reqId: string; file: string; cwd: string }
   /** `force` skips the check for another pi process that may have the session open. */
   | {
       type: 'spawn';
