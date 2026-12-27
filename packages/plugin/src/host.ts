@@ -22,6 +22,7 @@ import {
 import { completeCommands, completeFiles } from './complete.ts';
 import { agentDir, loadConfig } from './config.ts';
 import { Connection } from './connection.ts';
+import { listDirs } from './dirs.ts';
 import { clipStatuses } from './footer.ts';
 import { git } from './git.ts';
 import {
@@ -268,6 +269,8 @@ class HostDaemon {
       }
       case 'packages':
         return await this.packages(message.op, message.source);
+      case 'listDirs':
+        return { dirs: await listDirs(message.path) };
       case 'moveSession':
         return await this.moveSession(message.file, message.cwd);
       case 'readSession':

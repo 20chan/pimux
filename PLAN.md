@@ -400,6 +400,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-27 · UI · Folder fields (new session, moving a session) suggest the chosen machine's own folders under what is typed (`GET /api/hosts/{id}/dirs`, the daemon's `listDirs`: entries starting with the last part, hidden ones once a dot is typed, `~/` kept) and, empty, only that machine's recent ones; they used to offer every machine's recent folders, fetched once. Needs the daemon restarted on each machine.
 - 2026-12-27 · UI · Move a closed session to another working directory from its info tab (D50). e2e 62/62.
 - 2026-12-26 · UI · The status line keeps its place while pi isn't running: the line the session (else another on its machine) last showed stands in, muted, until pi reports its own; a session seen without one shows none (an empty line counts after 5 s, as pi sends statuses just after it connects). Remembered in the browser (localStorage, `lib/statusLine.ts`).
 - 2026-12-26 · UI · Composer: as much space under the status line as between the prompt box and it (4px; iPhones add their home bar's inset).

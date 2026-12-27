@@ -7,6 +7,7 @@ import { moveSession, setSessionInbox } from '#/lib/api';
 import type { Prompt } from '#/lib/branch';
 import type { Access, SessionState, SessionSummary } from '#/lib/dtos';
 import { formatBytes, formatDateShortTime, homePath } from '#/lib/utils';
+import { FolderInput } from '../FolderInput';
 import { sessionQueryOptions, sessionWidgetsQueryOptions } from '../queries';
 import { buttonClass, inputClass } from '../ui';
 import { WidgetCard, WidgetsTab } from '../widgets';
@@ -124,14 +125,14 @@ function MoveEditor({
         move.mutate();
       }}
     >
-      <input
+      <FolderInput
         className={`${inputClass} flex-1 min-w-40`}
+        hostId={/\/hosts\/([^/]+)\//.exec(base)?.[1]}
         value={value}
+        onChange={setValue}
         placeholder="~/repo/project"
         aria-label="new working directory"
-        // biome-ignore lint/a11y/noAutofocus: opened by an explicit click on move
         autoFocus
-        onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => e.key === 'Escape' && onDone()}
       />
       <button

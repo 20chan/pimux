@@ -165,13 +165,18 @@ function NewSession({
 }) {
   const hosts = useQuery(hostsQueryOptions).data ?? [];
   const sessions = useQuery(sessionsQueryOptions).data ?? [];
-  const recentCwds = [
-    ...new Set(
-      [...sessions]
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .map((s) => homePath(s.cwd)),
-    ),
-  ].slice(0, 30);
+  // Each machine's own recent folders, newest first.
+  const recentCwds: Record<string, string[]> = {};
+  for (const s of [...sessions].sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt),
+  )) {
+    recentCwds[s.hostId] ??= [];
+    const list = recentCwds[s.hostId];
+    const cwd = homePath(s.cwd);
+    if (!list.includes(cwd) && list.length < 30) {
+      list.push(cwd);
+    }
+  }
   return (
     <NewSessionButton
       hosts={hosts}

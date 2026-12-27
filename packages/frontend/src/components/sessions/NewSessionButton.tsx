@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { spawnSession, waitForSession } from '#/lib/api';
 import type { HostSummary } from '#/lib/dtos';
+import { FolderInput } from '../FolderInput';
 import { Popover } from '../Popover';
 import { buttonClass, inputClass } from '../ui';
 
@@ -15,7 +16,8 @@ export function NewSessionButton({
   above,
 }: {
   hosts: HostSummary[];
-  recentCwds: string[];
+  /** Folders of recent sessions, per machine. */
+  recentCwds: Record<string, string[]>;
   label?: string;
   buttonClassName?: string;
   above?: boolean;
@@ -23,6 +25,7 @@ export function NewSessionButton({
   const daemons = hosts.filter((h) => h.daemon && h.access === 'owner');
   const [hostId, setHostId] = useState(daemons[0]?.id ?? '');
   const [cwd, setCwd] = useState('');
+  const folderId = useId();
   const navigate = useNavigate();
   const start = useMutation({
     mutationFn: async () => {
@@ -65,22 +68,20 @@ export function NewSessionButton({
               ))}
             </select>
           </label>
-          <label className="flex flex-row gap-2 items-center">
+          <label
+            htmlFor={folderId}
+            className="flex flex-row gap-2 items-center"
+          >
             <span className="text-muted w-12 shrink-0">dir</span>
-            <input
+            <FolderInput
               className={`${inputClass} flex-1`}
+              hostId={hostId || daemons[0]?.id}
               value={cwd}
-              onChange={(e) => setCwd(e.target.value)}
-              list="recent-cwds"
+              onChange={setCwd}
+              recent={recentCwds[hostId || daemons[0]?.id] ?? []}
               placeholder="~/repo/project"
-              autoCapitalize="off"
-              autoCorrect="off"
+              id={folderId}
             />
-            <datalist id="recent-cwds">
-              {recentCwds.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
           </label>
           <button
             type="submit"

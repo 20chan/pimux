@@ -110,6 +110,23 @@ public class HostController: Controller {
   // Starts a headless pi on the host (new session in cwd, or resumes sessionFile). A session that is
   // already running somewhere (a terminal pi with the plugin) is returned as is: a second pi on the
   // same session file would diverge from the first.
+  // Folders on the machine for a path being typed (new session, moving a session), from its host daemon. None without
+  // one, or from a daemon before this: the field takes any path anyway.
+  [HttpGet("{id}/dirs")]
+  public async Task<IActionResult> Dirs(string id, [FromQuery] string? path) {
+    var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
+    var typed = (path ?? "")[..Math.Min((path ?? "").Length, 1000)];
+    if (HostHub.Daemon(host.id) is not { } daemon) {
+      return Ok(new { dirs = Array.Empty<string>() });
+    }
+    try {
+      var result = await daemon.Request(new JsonObject { ["type"] = "listDirs", ["path"] = typed }, TimeSpan.FromSeconds(10));
+      return Content(result.GetRawText(), "application/json");
+    } catch (HttpError e) when (e.Message.StartsWith("unsupported command") || e.Message.Contains("predates")) {
+      return Ok(new { dirs = Array.Empty<string>() });
+    }
+  }
+
   [HttpPost("{id}/spawn")]
   public async Task<IActionResult> Spawn(string id, [FromBody] SpawnRequest req) {
     var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);

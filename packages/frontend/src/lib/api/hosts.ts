@@ -65,6 +65,12 @@ export interface PiPackage {
   version?: string;
 }
 
+/** Folders on a machine for a path being typed, as typed with a trailing `/` (owner, through its host daemon). */
+export const fetchDirs = (hostId: string, path: string) =>
+  api<{ dirs: string[] }>(
+    `/api/hosts/${hostId}/dirs?path=${encodeURIComponent(path)}`,
+  );
+
 /** The machine's pi and its packages (owner, through its host daemon). */
 export const fetchPackages = (hostId: string) =>
   api<{ pi?: { version?: string }; packages: PiPackage[] }>(
