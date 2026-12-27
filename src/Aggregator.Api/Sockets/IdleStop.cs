@@ -50,7 +50,7 @@ public static class IdleStop {
 
   static bool Managed(LiveSession live) => live.connection.managedBy != null && !live.readOnly;
 
-  static bool Idle(LiveSession live) =>
+  public static bool Idle(LiveSession live) =>
     live.state is { busy: false, pending: false, waitingUi: null } && (live.state.queue?.Length ?? 0) == 0 && live.uiRequest == null
     && !HostHub.All.Any(c => c.userId == live.userId && c.info.parentSessionId == live.info.id && c.state.busy);
 

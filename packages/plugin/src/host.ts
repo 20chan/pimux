@@ -272,7 +272,11 @@ class HostDaemon {
       case 'listDirs':
         return { dirs: await listDirs(message.path) };
       case 'moveSession':
-        return await this.moveSession(message.file, message.cwd);
+        return await this.moveSession(
+          message.cwd,
+          message.file,
+          message.sessionId,
+        );
       case 'readSession':
         return await readSession(this.sessionFile(message.file), message.start);
       case 'spawn':
@@ -394,13 +398,40 @@ class HostDaemon {
     return cwd;
   }
 
-  /** A closed session to another folder (its own one is gone): pi's header and folder for it, as pi would have. */
-  private async moveSession(file: string, cwdInput: string) {
-    const path = this.sessionFile(file);
-    if ([...this.managed].some((m) => m.sessionFile === path)) {
-      throw new Error('pi runs this session: stop it first');
+  /**
+   * A session to another folder (its own one is gone): pi's header and folder for it, as pi would have. A pi this daemon
+   * runs on it is stopped for it (only while idle) and started again in the new folder.
+   */
+  private async moveSession(
+    cwdInput: string,
+    file?: string,
+    sessionId?: string,
+  ) {
+    const cwd = await this.directory(cwdInput);
+    const running = sessionId ? this.find(sessionId) : undefined;
+    const path = running?.sessionFile ?? this.sessionFile(file ?? '');
+    const m = running ?? [...this.managed].find((m) => m.sessionFile === path);
+    if (m) {
+      const state = await m.rpc.request<{
+        isStreaming?: boolean;
+        isCompacting?: boolean;
+      }>({ type: 'get_state' });
+      if (state.isStreaming || state.isCompacting) {
+        throw new Error(
+          'pi is working on this session: move it once it is done',
+        );
+      }
+      this.managed.delete(m);
+      await m.rpc.stop();
     }
-    return await moveSession(agentDir(), path, await this.directory(cwdInput));
+    const moved = await moveSession(agentDir(), path, cwd);
+    if (m) {
+      // The move is done either way: a pi that fails to start starts again on the next prompt.
+      await this.spawn(cwd, moved.file, true).catch((e: Error) =>
+        console.warn(`[pi-agg] starting ${moved.file} again: ${e.message}`),
+      );
+    }
+    return moved;
   }
 
   private async spawn(

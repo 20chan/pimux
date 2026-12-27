@@ -98,7 +98,7 @@ function InboxSetting({
   );
 }
 
-/** Points a closed session at another folder on its machine (pi's session file and its folder for it). */
+/** Points a session at another folder on its machine (pi's session file and its folder for it). */
 function MoveEditor({
   base,
   cwd,
@@ -163,6 +163,14 @@ function Info({
   const context = s.live?.context;
   const [renaming, setRenaming] = useState(false);
   const [moving, setMoving] = useState(false);
+  // A pi its daemon runs is stopped and started again for a move, so only while idle; a terminal one keeps the file open.
+  const unmovable = !s.connected
+    ? null
+    : !state?.daemon
+      ? 'pi runs this session in a terminal: close it there to move it'
+      : s.live?.busy || s.live?.pending
+        ? 'pi is working: move it once it is done'
+        : null;
   return (
     <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 items-baseline px-(--pane-x) py-2 text-sm [&>dt]:text-muted [&>dd]:min-w-0">
       <dt>name</dt>
@@ -214,11 +222,15 @@ function Info({
         ) : (
           <div className="flex flex-row items-baseline gap-2">
             <span className="break-all">{homePath(s.cwd)}</span>
-            {access === 'owner' && !s.connected && !s.readOnly && (
+            {access === 'owner' && !s.readOnly && (
               <button
                 type="button"
-                title="its folder was moved or deleted: point the session at another one"
-                className="ml-auto shrink-0 text-muted underline cursor-pointer hover:text-fg"
+                title={
+                  unmovable ??
+                  'its folder was moved or deleted: point the session at another one'
+                }
+                disabled={unmovable !== null}
+                className="ml-auto shrink-0 text-muted underline cursor-pointer hover:text-fg disabled:opacity-50 disabled:cursor-default disabled:hover:text-muted"
                 onClick={() => setMoving(true)}
               >
                 move

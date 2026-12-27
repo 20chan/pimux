@@ -2577,7 +2577,7 @@ try {
   );
 
   await step(
-    "a session whose folder is gone: pi can't start it, moving it to another folder fixes it",
+    "moving a session: an idle running one starts again in the new folder; one whose folder is gone can't start until moved",
     async () => {
       const { mkdtemp, rm } = await import('node:fs/promises');
       const { tmpdir } = await import('node:os');
@@ -2602,17 +2602,21 @@ try {
           ([, , t]) => t === 'echo: before the move',
         ),
       );
-      await assert.rejects(
-        web.req('POST', `${sBase}/move`, { cwd: dirs?.cwd }),
-        /stop it first/,
-      );
+      // Idle and running: its pi stops for the move and starts again in the new folder.
+      const next = await mkdtemp(join(tmpdir(), 'agg-e2e-move-'));
+      await web.req('POST', `${sBase}/move`, { cwd: next });
+      await waitFor('running again in the new folder', async () => {
+        const s = await web.req<Summary>('GET', sBase).catch(() => null);
+        return s?.connected && s.cwd === next;
+      });
+      await rm(place, { recursive: true });
       await web.req('POST', `${sBase}/stop`);
       await waitFor(
         'stopped',
         async () => !(await web.req<Summary>('GET', sBase)).connected,
       );
 
-      await rm(place, { recursive: true });
+      await rm(next, { recursive: true });
       await assert.rejects(
         web.req('POST', `${sBase}/prompt`, {
           text: 'where am I',
