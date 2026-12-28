@@ -10,8 +10,8 @@
     ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
   --color-bg: #e7e2db;
-  --color-fg: #1f1d1a;
-  --color-cursor: #1f1d1a;
+  --color-fg: #232320;
+  --color-cursor: #232320;
   --color-selection: #cec6ba;
   --color-muted: #837d73;
 
@@ -55,12 +55,12 @@
 
 @variant dark {
   --color-bg: #272420;
-  --color-fg: #ece8e4;
+  --color-fg: #d9d4cd;
   --color-cursor: #ece8e4;
   --color-selection: #48443d;
   --color-muted: #9f9891;
 
-  --color-black: #d9d0c7;
+  --color-black: #d9d4cd;
   --color-red: #e3ada7;
   --color-green: #9ac49a;
   --color-yellow: #cfb782;
