@@ -10,6 +10,7 @@ import { hostsQueryOptions, sessionsQueryOptions } from '../queries';
 import { StatusDot } from '../StatusDot';
 import { NewSessionButton, useHostEvents } from '../sessions';
 import { SessionNav } from './SessionNav';
+import { ThemeSwitch } from './ThemeSwitch';
 
 type Section = 'sessions' | 'machines' | 'settings';
 const SECTIONS: { id: Section; to: string; glyph: string }[] = [
@@ -227,20 +228,23 @@ export function AppShell({
         ) : (
           <span />
         )}
-        {me && (
-          <span className="justify-self-end shrink-0 text-sm">
-            <span className="lg:hidden">
-              {section === 'sessions' && <NewSession compact />}
-            </span>
-            <Link
-              to="/settings"
-              className="max-lg:hidden text-muted hover:text-fg"
-              title={me.email}
-            >
-              {me.name}
-            </Link>
-          </span>
-        )}
+        <span className="justify-self-end shrink-0 text-sm flex flex-row items-center gap-3">
+          <ThemeSwitch />
+          {me && (
+            <>
+              <span className="lg:hidden">
+                {section === 'sessions' && <NewSession compact />}
+              </span>
+              <Link
+                to="/settings"
+                className="max-lg:hidden text-muted hover:text-fg"
+                title={me.email}
+              >
+                {me.name}
+              </Link>
+            </>
+          )}
+        </span>
       </header>
       {me ? (
         <SignedIn

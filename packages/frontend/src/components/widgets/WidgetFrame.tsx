@@ -11,6 +11,7 @@ import {
   widgetGit,
 } from '#/lib/api';
 import type { WidgetDetail } from '#/lib/dtos';
+import { THEME_EVENT } from '#/lib/theme';
 import {
   bridgeMessage,
   CHANNEL,
@@ -180,6 +181,16 @@ export function WidgetFrame({
 
   const refetch = () =>
     queryClient.invalidateQueries(widgetQueryOptions(hostId, widget.id));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: post reads the frame's current window
+  useEffect(() => {
+    if (!ready) {
+      return;
+    }
+    const onTheme = async () =>
+      post({ kind: 'theme', ...(await widgetTheme()) });
+    window.addEventListener(THEME_EVENT, onTheme);
+    return () => window.removeEventListener(THEME_EVENT, onTheme);
+  }, [ready]);
   const onMessage = useEffectEvent(async (event: MessageEvent) => {
     // Only this frame's own window; a frame loaded before or another widget's is not this one.
     if (!frame.current || event.source !== frame.current.contentWindow) {

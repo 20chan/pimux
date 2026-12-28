@@ -11,13 +11,25 @@
   /* --font-main: "My Mono", ui-monospace, monospace; */
   /* Code blocks and inline code; var(--font-main) uses the same font. */
   /* --font-mono: var(--font-main); */
+}
 
-  /* Light palette (defaults shown). */
+/* Colors per theme (the header's system / light / dark switch sets data-theme); defaults shown. */
+:root[data-theme="light"] {
   /* --color-bg: #e7e2db; */
   /* --color-fg: #1f1d1a; */
   /* --color-muted: #837d73; */
-  /* --color-red: #a93e41; */
-  /* --color-green: #247424; */
+  /* --color-red: #ab413e; */
+  /* --color-green: #1b7427; */
   /* --color-yellow: #7f6109; */
-  /* --color-blue: #3b6399; */
+  /* --color-blue: #2d64b5; */
+}
+
+:root[data-theme="dark"] {
+  /* --color-bg: #272420; */
+  /* --color-fg: #ece8e4; */
+  /* --color-muted: #9f9891; */
+  /* --color-red: #e3ada7; */
+  /* --color-green: #9ac49a; */
+  /* --color-yellow: #cfb782; */
+  /* --color-blue: #a3bbe4; */
 }

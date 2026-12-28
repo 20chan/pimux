@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#e7e2db" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#272420" media="(prefers-color-scheme: dark)" />
+    <script>
+      // Before the first paint, so a dark page never flashes light (src/lib/theme.ts keeps it applied).
+      try {
+        const t = localStorage.getItem('agg-theme');
+        const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch {}
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
