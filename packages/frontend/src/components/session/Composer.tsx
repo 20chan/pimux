@@ -464,7 +464,7 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
           }
           aria-label="prompt"
           className={cn(
-            'block w-full bg-transparent p-1 resize-none focus:outline-none',
+            'block w-full min-h-[calc(2lh+2*var(--spacing))] bg-transparent p-1 resize-y focus:outline-none',
             recalled && 'text-muted',
           )}
         />
