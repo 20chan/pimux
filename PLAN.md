@@ -400,6 +400,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-29 · UI · The composer textarea can be resized vertically, with a minimum height of two lines that follows its font and padding.
 - 2026-12-29 · UI · The navigator folds (from lg): a fold button at the end of its tabs; folded, a 2.5rem strip with unfold, the sections' glyphs and a "+" for a new session, and the divider's line without resizing. Kept in this browser (`agg-nav-folded`); the width comes back on unfold.
 - 2026-12-28 · UI · Light/dark toggle in the header's top right (the dark palette existed but nothing turned it on): the system's theme until clicked, a click flips it and is kept in this browser (`agg-theme`), and flipping back to the system's clears it so it follows the system again. Applied before the first paint (index.html's inline script), with the browser bar color, color-scheme, other tabs and open widgets following. custom.css.example shows per-theme colors.
 - 2026-12-27 · UI · Moving a session works while its daemon-run pi is idle (it used to need pi stopped, and opening a page starts it): the daemon stops it, moves the file and starts it again in the new folder; refused while it works (server and daemon check) or runs in a terminal, where "move" is greyed with the reason. The page showed the old folder after a move: the server now publishes the session's state. Needs the daemon restarted.
