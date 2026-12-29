@@ -7,7 +7,7 @@ using Aggregator.Plugins;
 namespace Aggregator.Sockets;
 
 // One pi process (or host daemon) connected over /ws/host.
-public class HostConnection(WebSocket socket, Host host, string processId, bool daemon, string? managedBy) {
+public class HostConnection(WebSocket socket, Host host, string processId, bool daemon, string? managedBy, CancellationToken ct) {
   public readonly WebSocket socket = socket;
   public readonly Host host = host;
   public readonly string processId = processId;
@@ -23,9 +23,9 @@ public class HostConnection(WebSocket socket, Host host, string processId, bool 
 
   public async Task Send(JsonObject message) {
     var bytes = JsonSerializer.SerializeToUtf8Bytes(message);
-    await sendLock.WaitAsync();
+    await sendLock.WaitAsync(ct);
     try {
-      await socket.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None);
+      await socket.SendAsync(bytes, WebSocketMessageType.Text, true, ct);
     } finally {
       sendLock.Release();
     }

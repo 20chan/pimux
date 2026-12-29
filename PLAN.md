@@ -290,6 +290,7 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 - [x] Plugin: `/pimux login` + code input, `aggregator.json`, socket with reconnect; resync via `known` (D13)
 - [x] `/ws/host`, HostHub, encrypted `entry` writes
 - [x] SSE endpoint; session list and transcript view (markdown, tool calls, thinking)
+- [x] Cancel SSE and host WebSocket waits on application stopping; verified with SIGINT and open connections
 - [x] e2e harness: real pi (1.4.0, now 1.11.0) in RPC mode + fake OpenAI-compatible LLM + real server
 - **Done when:** a TUI session on the desktop streams live to the phone and survives a server restart.
 
@@ -393,12 +394,16 @@ Every milestone ends with a manual test on a phone, and §0 and §10 updated.
 | D48 | MCP in the session's info tab, as pi's `/mcp` (`GET/POST …/sessions/{id}/mcp`, the plugin's `mcp` message, `mcp.ts`). pi keeps MCP state inside its built-in MCP extension, so: a daemon-run pi (RPC, not TUI) runs `/mcp` and pimux reads its status text from `notify` (caught, not sent to the transcript); a terminal pi (TUI, where `/mcp` opens pi's menu there) is described from `mcp.json` (user, then project when trusted, project entries replacing or overriding enabled/exposure) and each server's tools (`mcp__<server>__*`). Reconnect, sign in, sign out run `/mcp <op> <server>` in that pi (prompt access); on/off and exposure are saved to the mcp.json that defines the server (owner) and show what is saved, with a note until pi applies them, and a reload link (D49). Env, headers and tokens are never sent | Parity with `/mcp` as far as pi lets extensions see; the state from pi where it can tell, the config elsewhere |
 | D49 | pi's `/reload` from the web: typed in the composer (now one of the web app's own commands, in `/` completion) or the info tab's reload button, and the MCP note's link. `POST …/sessions/{id}/reload` (prompt access, audited) asks the session's pi; the plugin answers at once and then runs its own `/pimux reload`, whose handler calls `ctx.reload()` (only a command's ctx can), the same reload as typing `/reload` (in a terminal pi's TUI too). The runtime and its connection are replaced, so the session drops and comes back. Refused while pi works. Replaces the MCP restart: a reload applies mcp.json in place, even before a session's first prompt | Changes (MCP, packages, extensions) apply without going to the machine; pi itself reloads, so it is exactly `/reload` |
 | D50 | Moving a session to another working directory (its own was moved or deleted; pi in RPC mode then can't open it, and pi records a session's cwd for good): the info tab's directory row has "move" (owner, not a subagent; a pi the daemon runs only while idle: it is stopped for the move and started again in the new folder; a terminal pi has to be closed); `POST …/sessions/{id}/move {cwd}` has the host daemon rewrite the header's `cwd` (the file's first line) and move the file into pi's folder for that directory (`--path-with-dashes--`, as pi's getDefaultSessionDir), written whole before the old one goes; the server's session takes the new cwd without changing its last activity, and open pages get the new state; audited. When pi can't start a session because its folder is gone, the error says to move it | Keeps the session's id and history, as if it had always been there; pi's own terminal only offers continuing elsewhere each time, or a fork with a new id |
+| D51 | SSE actions and host WebSockets link `RequestAborted` with `ApplicationStopping`; propagate the token through streaming, hello/receive, sends and close handshakes. Pending commands still fail through `HostHub.Remove` / `FailPending` | Request cancellation alone does not end long-lived requests when graceful shutdown starts; otherwise Ctrl-C waits for `ShutdownTimeout` |
 
 Open: none.
 
 ## 10. Progress log
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
+
+- 2026-12-29 · M1 · Removed the standalone shutdown test and reverted its shared harness startup change at user request; only the server cancellation fix remains. Earlier SIGINT checks passed; no permanent shutdown regression test retained.
+- 2026-12-29 · M1 · Fixed slow Ctrl-C shutdown: SSE and host WebSockets observe application stopping (D51). Original SSE/host code fails the 5 s deadline; corrected connections shut down in 18–30 ms. C# tests 38/38.
 
 - 2026-12-29 · UI · The composer textarea can be resized vertically, with a minimum height of two lines that follows its font and padding.
 - 2026-12-29 · UI · The navigator folds (from lg): a fold button at the end of its tabs; folded, a 2.5rem strip with unfold, the sections' glyphs and a "+" for a new session, and the divider's line without resizing. Kept in this browser (`agg-nav-folded`); the width comes back on unfold.

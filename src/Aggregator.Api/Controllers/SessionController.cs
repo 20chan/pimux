@@ -11,7 +11,7 @@ namespace Aggregator.Controllers;
 
 [Authorize]
 [Route("api")]
-public class SessionController: Controller {
+public class SessionController(IHostApplicationLifetime lifetime): Controller {
   [HttpGet("sessions")]
   public async Task<IActionResult> List() {
     var hosts = await Host.ListVisible(HttpContext.User.UserId());
@@ -68,6 +68,8 @@ public class SessionController: Controller {
   // Live transcript. Resumes after Last-Event-ID (sent by EventSource on reconnect) or ?after=.
   [HttpGet("hosts/{hostId}/sessions/{sessionId}/events")]
   public async Task Events(string hostId, string sessionId, [FromQuery] long after = 0) {
+    using var stopping = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted, lifetime.ApplicationStopping);
+    var ct = stopping.Token;
     var (host, session) = await Resolve(hostId, sessionId);
     if (long.TryParse(Request.Headers["Last-Event-ID"], out var lastEventId)) {
       after = lastEventId;
@@ -79,19 +81,19 @@ public class SessionController: Controller {
       Sockets.Events.Begin(HttpContext);
       var maxSeq = after;
       foreach (var entry in await Entry.List(host.userId, session.id, after)) {
-        await Sockets.Events.Write(HttpContext, new SseEvent("entry", $"{{\"seq\":{entry.seq},\"entry\":{entry.json}}}", entry.seq));
+        await Sockets.Events.Write(HttpContext, new SseEvent("entry", $"{{\"seq\":{entry.seq},\"entry\":{entry.json}}}", entry.seq), ct);
         maxSeq = entry.seq;
       }
       var live = HostHub.Get(host.userId, session.id);
-      await Sockets.Events.Write(HttpContext, new SseEvent("state", HostHub.StateJson(host.userId, live, live?.info ?? session).ToJsonString()));
-      await Response.Body.FlushAsync();
+      await Sockets.Events.Write(HttpContext, new SseEvent("state", HostHub.StateJson(host.userId, live, live?.info ?? session).ToJsonString()), ct);
+      await Response.Body.FlushAsync(ct);
 
       // Entries published while the backlog was read would otherwise arrive twice.
       var userId = HttpContext.User.UserId();
-      await Sockets.Events.Stream(HttpContext, channel, e => e.id == null || e.id > maxSeq,
+      await Sockets.Events.Stream(HttpContext, channel, ct, e => e.id == null || e.id > maxSeq,
         async () => await Access.LevelOf(host, userId) != null);
-    } catch (OperationCanceledException) {
-      // browser went away
+    } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
+      // Browser disconnected or the server is stopping.
     } finally {
       Sockets.Events.Unsubscribe(channel, topic);
     }
@@ -99,16 +101,18 @@ public class SessionController: Controller {
 
   [HttpGet("events")]
   public async Task HostEvents() {
+    using var stopping = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted, lifetime.ApplicationStopping);
+    var ct = stopping.Token;
     var topics = (await Host.ListVisible(HttpContext.User.UserId())).Select(h => Sockets.Events.HostTopic(h.host.id))
       .Append(Sockets.Events.UserTopic(HttpContext.User.UserId())).ToArray();
     var channel = Sockets.Events.Subscribe(topics);
     try {
       Sockets.Events.Begin(HttpContext);
-      await Response.WriteAsync(": hello\n\n");
-      await Response.Body.FlushAsync();
-      await Sockets.Events.Stream(HttpContext, channel);
-    } catch (OperationCanceledException) {
-      // browser went away
+      await Response.WriteAsync(": hello\n\n", ct);
+      await Response.Body.FlushAsync(ct);
+      await Sockets.Events.Stream(HttpContext, channel, ct);
+    } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
+      // Browser disconnected or the server is stopping.
     } finally {
       Sockets.Events.Unsubscribe(channel, topics);
     }
