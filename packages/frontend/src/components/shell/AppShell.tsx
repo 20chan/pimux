@@ -1,8 +1,8 @@
 import { cn } from '@pi-aggregator/design';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
-import { Bot } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { Bot, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { Me } from '#/lib/dtos';
 import { homePath } from '#/lib/utils';
 import { PaneDivider, usePaneWidth } from '../PaneDivider';
@@ -79,9 +79,15 @@ function Search() {
   );
 }
 
-function SideTabs({ section }: { section: Section }) {
+function SideTabs({
+  section,
+  onFold,
+}: {
+  section: Section;
+  onFold: () => void;
+}) {
   return (
-    <nav className="h-9 shrink-0 grid grid-cols-3 text-sm">
+    <nav className="h-9 shrink-0 grid grid-cols-[1fr_1fr_1fr_auto] text-sm">
       {SECTIONS.map((s) => (
         <Link
           key={s.id}
@@ -96,7 +102,60 @@ function SideTabs({ section }: { section: Section }) {
           {s.id}
         </Link>
       ))}
+      <button
+        type="button"
+        title="fold the navigator"
+        aria-label="fold the navigator"
+        className="w-9 grid place-items-center cursor-pointer text-muted hover:text-fg"
+        onClick={onFold}
+      >
+        <PanelLeftClose size={15} />
+      </button>
     </nav>
+  );
+}
+
+/** The navigator folded: unfold, the sections by their glyphs, and a new session. */
+function FoldedNav({
+  section,
+  onUnfold,
+}: {
+  section: Section;
+  onUnfold: () => void;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        title="unfold the navigator"
+        aria-label="unfold the navigator"
+        className="h-9 shrink-0 grid place-items-center cursor-pointer text-muted hover:text-fg"
+        onClick={onUnfold}
+      >
+        <PanelLeftOpen size={15} />
+      </button>
+      <nav className="flex-1 flex flex-col">
+        {SECTIONS.map((s) => (
+          <Link
+            key={s.id}
+            to={s.to}
+            title={s.id}
+            aria-label={s.id}
+            className={cn(
+              'h-9 grid place-items-center',
+              section === s.id
+                ? 'text-fg bg-fg/6 shadow-[inset_2px_0_0_var(--color-muted)]'
+                : 'text-muted hover:text-fg',
+            )}
+          >
+            {s.glyph}
+          </Link>
+        ))}
+      </nav>
+      <div className="p-1.5 border-t border-muted">
+        <NewSession above folded />
+      </div>
+    </>
   );
 }
 
@@ -160,9 +219,12 @@ function SettingsNav({ me }: { me: Me }) {
 function NewSession({
   above,
   compact,
+  folded,
 }: {
   above?: boolean;
   compact?: boolean;
+  /** In the folded navigator: a "+" only. */
+  folded?: boolean;
 }) {
   const hosts = useQuery(hostsQueryOptions).data ?? [];
   const sessions = useQuery(sessionsQueryOptions).data ?? [];
@@ -183,7 +245,18 @@ function NewSession({
       hosts={hosts}
       recentCwds={recentCwds}
       above={above}
-      label={compact ? '+ new' : '+ new session'}
+      label={
+        folded ? (
+          <>
+            <span aria-hidden>+</span>
+            <span className="sr-only">new session</span>
+          </>
+        ) : compact ? (
+          '+ new'
+        ) : (
+          '+ new session'
+        )
+      }
       buttonClassName={
         compact
           ? 'h-7 px-2 border border-fg text-sm cursor-pointer'
@@ -264,6 +337,9 @@ export function AppShell({
   );
 }
 
+const FOLDED_KEY = 'agg-nav-folded';
+const FOLDED_WIDTH = '2.5rem';
+
 function SignedIn({
   me,
   section,
@@ -282,10 +358,26 @@ function SignedIn({
   children: React.ReactNode;
 }) {
   useHostEvents();
+  // Remembered in this browser; from lg only (phones have the bottom tabs).
+  const [folded, setFolded] = useState(
+    () => localStorage.getItem(FOLDED_KEY) === '1',
+  );
+  const fold = (next: boolean) => {
+    if (next) {
+      localStorage.setItem(FOLDED_KEY, '1');
+    } else {
+      localStorage.removeItem(FOLDED_KEY);
+    }
+    setFolded(next);
+  };
   return (
     <>
       <div
-        style={{ '--nav-width': `${navWidth}px` } as React.CSSProperties}
+        style={
+          {
+            '--nav-width': folded ? FOLDED_WIDTH : `${navWidth}px`,
+          } as React.CSSProperties
+        }
         className={cn(
           'min-h-dvh pt-(--header-height) lg:grid lg:grid-cols-[var(--nav-width)_auto_minmax(0,1fr)]',
           !inSession && 'max-lg:pb-14',
@@ -294,24 +386,35 @@ function SignedIn({
         <aside className="max-lg:hidden">
           {/* z-20: sticky makes a stacking context; the new-session menu must open over the page. */}
           <div className="sticky z-20 top-(--header-height) h-[calc(100dvh-var(--header-height))] flex flex-col bg-bg">
-            <SideTabs section={section} />
-            <div className="flex-1 overflow-y-auto">
-              {section === 'sessions' && <SessionNav />}
-              {section === 'machines' && <MachinesNav />}
-              {section === 'settings' && <SettingsNav me={me} />}
-            </div>
-            <div className="p-(--pane-x) border-t border-muted">
-              <NewSession above />
-            </div>
+            {folded ? (
+              <FoldedNav section={section} onUnfold={() => fold(false)} />
+            ) : (
+              <>
+                <SideTabs section={section} onFold={() => fold(true)} />
+                <div className="flex-1 overflow-y-auto">
+                  {section === 'sessions' && <SessionNav />}
+                  {section === 'machines' && <MachinesNav />}
+                  {section === 'settings' && <SettingsNav me={me} />}
+                </div>
+                <div className="p-(--pane-x) border-t border-muted">
+                  <NewSession above />
+                </div>
+              </>
+            )}
           </div>
         </aside>
-        <PaneDivider
-          label="resize navigator"
-          width={navWidth}
-          onResize={setNavWidth}
-          onReset={resetNavWidth}
-          className="max-lg:hidden"
-        />
+        {folded ? (
+          // The divider's line, without resizing: a folded navigator has one width.
+          <div className="max-lg:hidden w-(--layout-padding) border-l border-muted" />
+        ) : (
+          <PaneDivider
+            label="resize navigator"
+            width={navWidth}
+            onResize={setNavWidth}
+            onReset={resetNavWidth}
+            className="max-lg:hidden"
+          />
+        )}
         <main className="min-w-0">{children}</main>
       </div>
       {!inSession && (

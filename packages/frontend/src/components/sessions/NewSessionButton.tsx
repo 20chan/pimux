@@ -18,7 +18,7 @@ export function NewSessionButton({
   hosts: HostSummary[];
   /** Folders of recent sessions, per machine. */
   recentCwds: Record<string, string[]>;
-  label?: string;
+  label?: React.ReactNode;
   buttonClassName?: string;
   above?: boolean;
 }) {
