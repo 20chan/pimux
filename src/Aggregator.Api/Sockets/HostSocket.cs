@@ -12,6 +12,16 @@ public static class HostSocket {
   const int MAX_FRAME_BYTES = 32 * 1024 * 1024;
 
   public static async Task Handle(HttpContext context, ILogger logger) {
+    var lifetime = context.RequestServices.GetRequiredService<IHostApplicationLifetime>();
+    using var stopping = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, lifetime.ApplicationStopping);
+    try {
+      await Handle(context, logger, stopping.Token);
+    } catch (OperationCanceledException) when (stopping.IsCancellationRequested) {
+      // A disconnect or shutdown is not a host failure.
+    }
+  }
+
+  static async Task Handle(HttpContext context, ILogger logger, CancellationToken ct) {
     if (!context.WebSockets.IsWebSocketRequest) {
       context.Response.StatusCode = StatusCodes.Status400BadRequest;
       return;
@@ -19,45 +29,47 @@ public static class HostSocket {
 
     using var socket = await context.WebSockets.AcceptWebSocketAsync();
 
-    using var helloTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    using var helloTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    helloTimeout.CancelAfter(TimeSpan.FromSeconds(10));
     using var hello = await Receive(socket, helloTimeout.Token);
     var root = hello?.RootElement;
     if (root?.GetProperty("type").GetString() != "hello" || root.Value.GetProperty("protocol").GetInt32() != PROTOCOL_VERSION) {
-      await socket.CloseAsync(WebSocketCloseStatus.ProtocolError, $"expected hello with protocol {PROTOCOL_VERSION}", CancellationToken.None);
+      await socket.CloseAsync(WebSocketCloseStatus.ProtocolError, $"expected hello with protocol {PROTOCOL_VERSION}", ct);
       return;
     }
 
     var host = await Host.GetByToken(root.Value.GetProperty("token").GetString() ?? "");
     if (host == null) {
-      await socket.CloseAsync((WebSocketCloseStatus)CLOSE_UNAUTHORIZED, "invalid or revoked host token", CancellationToken.None);
+      await socket.CloseAsync((WebSocketCloseStatus)CLOSE_UNAUTHORIZED, "invalid or revoked host token", ct);
       return;
     }
 
     var daemon = root.Value.TryGetProperty("daemon", out var d) && d.GetBoolean();
     var managedBy = root.Value.TryGetProperty("managedBy", out var m) ? m.GetString() : null;
-    var connection = new HostConnection(socket, host.Value, root.Value.GetProperty("processId").GetString() ?? "", daemon, managedBy);
+    var connection = new HostConnection(socket, host.Value, root.Value.GetProperty("processId").GetString() ?? "", daemon, managedBy, ct);
     HostHub.Add(connection);
-    await Host.Touch(host.Value.id);
-    // The daemon's `pi --version` is what new sessions run; a pi's own report counts while no daemon is there.
-    if (daemon || HostHub.Daemon(host.Value.id) == null) {
-      await Host.SetPiVersion(host.Value.id, root.Value.TryGetProperty("piVersion", out var pv) ? pv.GetString() : null);
-    }
-    PublishHost(host.Value.id, "host", null);
-    await connection.Send(new JsonObject { ["type"] = "welcome", ["hostId"] = host.Value.id, ["hostName"] = host.Value.name });
-
     try {
+      await Host.Touch(host.Value.id);
+      // The daemon's `pi --version` is what new sessions run; a pi's own report counts while no daemon is there.
+      if (daemon || HostHub.Daemon(host.Value.id) == null) {
+        await Host.SetPiVersion(host.Value.id, root.Value.TryGetProperty("piVersion", out var pv) ? pv.GetString() : null);
+      }
+      PublishHost(host.Value.id, "host", null);
+      await connection.Send(new JsonObject { ["type"] = "welcome", ["hostId"] = host.Value.id, ["hostName"] = host.Value.name });
       while (socket.State == WebSocketState.Open) {
-        using var message = await Receive(socket, CancellationToken.None);
+        using var message = await Receive(socket, ct);
         if (message == null) {
           break;
         }
         await Dispatch(connection, message.RootElement, logger);
       }
+    } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
+      // A disconnect or shutdown is not a host failure.
     } catch (WebSocketException) {
       // peer vanished; cleanup below
     } catch (Exception e) {
       logger.LogError(e, "host socket {HostId} failed", host.Value.id);
-      await socket.CloseAsync(WebSocketCloseStatus.InternalServerError, "server error", CancellationToken.None);
+      await socket.CloseAsync(WebSocketCloseStatus.InternalServerError, "server error", ct);
     } finally {
       var sessionIds = connection.sessionIds.Keys.ToArray();
       var offline = HostHub.Remove(connection);
@@ -365,7 +377,7 @@ public static class HostSocket {
       }
       buffer.Write(chunk, 0, result.Count);
       if (buffer.Length > MAX_FRAME_BYTES) {
-        await socket.CloseAsync(WebSocketCloseStatus.MessageTooBig, "frame too large", CancellationToken.None);
+        await socket.CloseAsync(WebSocketCloseStatus.MessageTooBig, "frame too large", ct);
         return null;
       }
       if (result.EndOfMessage) {

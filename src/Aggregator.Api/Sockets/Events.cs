@@ -47,8 +47,7 @@ public static class Events {
   public static bool HasSubscribers(string topic) => topics.TryGetValue(topic, out var s) && !s.IsEmpty;
 
   // Checked on every heartbeat, so an unshared or disabled user stops receiving within one interval.
-  public static async Task Stream(HttpContext context, Channel<SseEvent> channel, Func<SseEvent, bool>? filter = null, Func<Task<bool>>? stillAllowed = null) {
-    var ct = context.RequestAborted;
+  public static async Task Stream(HttpContext context, Channel<SseEvent> channel, CancellationToken ct, Func<SseEvent, bool>? filter = null, Func<Task<bool>>? stillAllowed = null) {
     using var heartbeat = new PeriodicTimer(TimeSpan.FromSeconds(20));
     var reading = channel.Reader.WaitToReadAsync(ct).AsTask();
     var ticking = heartbeat.WaitForNextTickAsync(ct).AsTask();
@@ -69,7 +68,7 @@ public static class Events {
       }
       while (channel.Reader.TryRead(out var e)) {
         if (filter == null || filter(e)) {
-          await Write(context, e);
+          await Write(context, e, ct);
         }
       }
       await context.Response.Body.FlushAsync(ct);
@@ -83,8 +82,8 @@ public static class Events {
     context.Response.Headers["X-Accel-Buffering"] = "no";
   }
 
-  public static async Task Write(HttpContext context, SseEvent e) {
+  public static async Task Write(HttpContext context, SseEvent e, CancellationToken ct) {
     var id = e.id.HasValue ? $"id: {e.id}\n" : "";
-    await context.Response.WriteAsync($"{id}event: {e.name}\ndata: {e.data}\n\n", context.RequestAborted);
+    await context.Response.WriteAsync($"{id}event: {e.name}\ndata: {e.data}\n\n", ct);
   }
 }
