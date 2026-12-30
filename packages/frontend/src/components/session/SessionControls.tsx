@@ -71,6 +71,13 @@ export function SessionControls({
     reload.error ??
     hide.error;
 
+  // Hiding and deleting the mirror need pi closed: a daemon-run one is stopped for them while idle.
+  const closable = !state?.connected || (state.daemon && !state.readOnly);
+  const working = Boolean(
+    state?.connected && (state.live?.busy || state.live?.pending),
+  );
+  const stopsFirst = state?.connected ? ' (stops pi first)' : '';
+
   const showActions =
     controllable ||
     (owner && state?.connected && state.daemon) ||
@@ -163,6 +170,21 @@ export function SessionControls({
                 {reload.isPending ? 'reloading…' : 'reload'}
               </button>
             )}
+            {owner && closable && (
+              <button
+                type="button"
+                className={buttonClass}
+                title={
+                  working
+                    ? 'pi is working: hide it once it is done'
+                    : `hide from the lists; it comes back when pi opens it again${stopsFirst}`
+                }
+                disabled={hide.isPending || working}
+                onClick={() => hide.mutate()}
+              >
+                hide
+              </button>
+            )}
             {owner && state?.daemon && state.connected && (
               <button
                 type="button"
@@ -181,26 +203,20 @@ export function SessionControls({
                 stop process
               </button>
             )}
-            {owner && !state?.connected && (
-              <button
-                type="button"
-                className={buttonClass}
-                title="hide from the lists; it comes back when pi opens it again"
-                disabled={hide.isPending}
-                onClick={() => hide.mutate()}
-              >
-                hide
-              </button>
-            )}
-            {owner && !state?.connected && (
+            {owner && closable && (
               <button
                 type="button"
                 className={dangerButtonClass}
-                disabled={remove.isPending}
+                title={
+                  working
+                    ? 'pi is working: delete it once it is done'
+                    : undefined
+                }
+                disabled={remove.isPending || working}
                 onClick={() => {
                   if (
                     confirm(
-                      'Delete this mirrored session (and its subagent children) from pimux, and hide it? The pi session file on the host is kept.',
+                      `Delete this mirrored session (and its subagent children) from pimux, and hide it?${state?.connected ? ' Its pi is stopped first.' : ''} The pi session file on the host is kept.`,
                     )
                   ) {
                     remove.mutate();

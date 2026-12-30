@@ -579,9 +579,7 @@ public class SessionController(IHostApplicationLifetime lifetime): Controller {
   [HttpDelete("hosts/{hostId}/sessions/{sessionId}")]
   public async Task<IActionResult> Delete(string hostId, string sessionId) {
     var (host, session) = await Resolve(hostId, sessionId, Access.OWNER);
-    if (HostHub.Get(host.userId, session.id) != null) {
-      return Conflict(new { error = "session is connected; close it in pi first" });
-    }
+    await IdleStop.StopFor(host.userId, session.id, "stop.delete");
     await HiddenSession.Add(host.userId, host.id, session.id, session.name ?? session.title);
     Artifact.DeleteFiles(host.userId, await Session.Delete(host.userId, session.id));
     await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "session.delete");

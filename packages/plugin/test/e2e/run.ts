@@ -2577,7 +2577,7 @@ try {
   );
 
   await step(
-    "moving a session: an idle running one starts again in the new folder; one whose folder is gone can't start until moved",
+    "moving a session: an idle running one starts again in the new folder; hiding stops it; one whose folder is gone can't start until moved",
     async () => {
       const { mkdtemp, rm } = await import('node:fs/promises');
       const { tmpdir } = await import('node:os');
@@ -2610,11 +2610,15 @@ try {
         return s?.connected && s.cwd === next;
       });
       await rm(place, { recursive: true });
-      await web.req('POST', `${sBase}/stop`);
-      await waitFor(
-        'stopped',
-        async () => !(await web.req<Summary>('GET', sBase)).connected,
+      // Hiding an idle running one stops its pi first.
+      await web.req('PUT', `${sBase}/hidden`, { hidden: true });
+      assert.equal((await web.req<Summary>('GET', sBase)).connected, false);
+      assert.ok(
+        (await web.req<{ id: string }[]>('GET', '/api/hosts/hidden')).some(
+          (h) => h.id === sessionId,
+        ),
       );
+      await web.req('PUT', `${sBase}/hidden`, { hidden: false });
 
       await rm(next, { recursive: true });
       await assert.rejects(

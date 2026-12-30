@@ -93,9 +93,7 @@ public class HostController: Controller {
   public async Task<IActionResult> SetHidden(string id, string sessionId, [FromBody] HiddenRequest req) {
     var (host, _) = await Access.Require(HttpContext.User, id, Access.OWNER);
     if (req.hidden) {
-      if (HostHub.Get(host.userId, sessionId) != null) {
-        return Conflict(new { error = "session is running; close it in pi first" });
-      }
+      await IdleStop.StopFor(host.userId, sessionId, "stop.hide");
       await HiddenSession.Add(host.userId, host.id, sessionId, req.title?.Trim() is { Length: > 0 } t ? t[..Math.Min(t.Length, 200)] : null);
     } else {
       await HiddenSession.Remove(host.userId, sessionId);

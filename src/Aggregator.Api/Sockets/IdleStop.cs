@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Aggregator.Plugins;
 
 namespace Aggregator.Sockets;
 
@@ -56,6 +57,27 @@ public static class IdleStop {
 
   static bool Stoppable(LiveSession live) =>
     Managed(live) && Idle(live) && !Events.HasSubscribers(Events.SessionTopic(live.userId, live.info.id));
+
+  // For an action that needs pi closed (hiding, deleting the mirror): a pi its daemon runs is stopped while idle, and
+  // this returns once it is gone; a working one or a terminal one is refused. Nothing to do when pi isn't running.
+  public static async Task StopFor(string userId, string sessionId, string why) {
+    if (HostHub.Get(userId, sessionId) is not { } live) {
+      return;
+    }
+    if (live.readOnly || live.connection.managedBy == null) {
+      throw new HttpError(409, "pi runs this session in a terminal: close it there first");
+    }
+    if (!Idle(live)) {
+      throw new HttpError(409, "pi is working on this session: try again once it is done");
+    }
+    var daemon = HostHub.DaemonOf(live.connection) ?? throw new HttpError(409, "the host daemon is not connected");
+    await daemon.Request(new JsonObject { ["type"] = "stop", ["sessionId"] = sessionId });
+    await Audit.Add(userId, live.connection.host.id, sessionId, why);
+    // Its socket closes as pi exits; acting before would race the session's last state.
+    for (var i = 0; i < 100 && HostHub.Get(userId, sessionId) != null; i++) {
+      await Task.Delay(100);
+    }
+  }
 
   // shortcut: a prompt arriving between this check and the stop goes to a pi that is exiting and fails; it is sent from
   // a page that is open (which keeps pi up) or by an agent, so rare. Upgrade: hold Revive's start lock while stopping.
