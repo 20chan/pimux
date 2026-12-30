@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { activeBranch, gapBefore, type Prompt } from '#/lib/branch';
 import type { EntryRow, PiMessage } from '#/lib/dtos';
-import { EntryView, MessageView } from './EntryView';
+import { EntryView, isSubagentResult, MessageView } from './EntryView';
 import { GapLoader } from './GapLoader';
 import { PinnedPrompt } from './PinnedPrompt';
 import type { Note, SessionStream } from './useSessionStream';
@@ -74,6 +74,15 @@ export function Transcript({
     notesAfter.set(at, [...(notesAfter.get(at) ?? []), note]);
   }
 
+  const streaming = stream.streaming && (
+    <div className="opacity-80">
+      <MessageView
+        message={stream.streaming}
+        results={results}
+        tools={stream.tools}
+      />
+    </div>
+  );
   const promptOf = useMemo(
     () => new Map(prompts.map((p) => [p.entryId, p])),
     [prompts],
@@ -163,40 +172,53 @@ export function Transcript({
           {stream.open ? 'No messages yet.' : 'Connecting…'}
         </div>
       )}
-      {branch.map((row, i) => (
-        <Fragment key={row.entry.id}>
-          {gapBefore(branch, i) && (
-            <GapLoader
-              stream={stream}
-              after={branch[i - 1].seq}
-              before={row.seq}
-            />
-          )}
-          <div
-            id={entryAnchor(row.entry.id)}
-            data-seq={row.seq}
-            className="scroll-mt-[calc(var(--header-height)+var(--session-bar-height)+0.5rem)]"
-          >
-            <EntryView
-              entry={row.entry}
-              prompt={promptOf.get(row.entry.id)}
-              results={results}
-              tools={stream.tools}
-            />
-          </div>
-          <Notes notes={notesAfter.get(row.seq)} />
-        </Fragment>
-      ))}
+      {runsOf(branch).map((run) => {
+        const rows = run.map((i) => {
+          const row = branch[i];
+          return (
+            <Fragment key={row.entry.id}>
+              {gapBefore(branch, i) && (
+                <GapLoader
+                  stream={stream}
+                  after={branch[i - 1].seq}
+                  before={row.seq}
+                />
+              )}
+              <div
+                id={entryAnchor(row.entry.id)}
+                data-seq={row.seq}
+                className="scroll-mt-[calc(var(--header-height)+var(--session-bar-height)+0.5rem)]"
+              >
+                <EntryView
+                  entry={row.entry}
+                  prompt={promptOf.get(row.entry.id)}
+                  results={results}
+                  tools={stream.tools}
+                />
+              </div>
+              <Notes notes={notesAfter.get(row.seq)} />
+            </Fragment>
+          );
+        });
+        if (!isSubagentResult(branch[run[0]].entry)) {
+          return rows;
+        }
+        // The last run is still open: what pi streams now is its reply too.
+        const open = run.at(-1) === branch.length - 1 && stream.streaming;
+        return (
+          <Fragment key={branch[run[0]].entry.id}>
+            {rows[0]}
+            {(rows.length > 1 || open) && (
+              <div className="mb-2 px-2 border-l-2 border-cyan">
+                {rows.slice(1)}
+                {open && streaming}
+              </div>
+            )}
+          </Fragment>
+        );
+      })}
       {branch.length === 0 && <Notes notes={notesAfter.get(0)} />}
-      {stream.streaming && (
-        <div className="opacity-80">
-          <MessageView
-            message={stream.streaming}
-            results={results}
-            tools={stream.tools}
-          />
-        </div>
-      )}
+      {!lastRunIsSubagent(branch) && streaming}
     </div>
   );
 }
@@ -213,3 +235,30 @@ function Notes({ notes }: { notes: Note[] | undefined }) {
     </div>
   ));
 }
+
+/**
+ * The branch as runs of row indexes: a subagent's result with the reply to it (what follows, up to the next prompt or
+ * result) is one, drawn as a prompt is; every other row is its own.
+ */
+function runsOf(branch: EntryRow[]) {
+  const runs: number[][] = [];
+  let current: number[] | null = null;
+  branch.forEach((row, i) => {
+    if (isSubagentResult(row.entry)) {
+      current = [i];
+      runs.push(current);
+    } else if (current && row.entry.message?.role !== 'user') {
+      current.push(i);
+    } else {
+      current = null;
+      runs.push([i]);
+    }
+  });
+  return runs;
+}
+
+const lastRunIsSubagent = (branch: EntryRow[]) => {
+  const runs = runsOf(branch);
+  const last = runs.at(-1);
+  return Boolean(last && isSubagentResult(branch[last[0]].entry));
+};

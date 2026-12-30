@@ -34,7 +34,7 @@ interface SubagentRun {
 
 /**
  * A pi-subagents result handed to the session (hidden in pi: the model reads it, and what follows is its answer to
- * it): which subagent, how it ended and when, then its text, folded when long.
+ * it): which subagent, how it ended and when; its text unfolds from there.
  */
 function SubagentResult({ entry }: { entry: PiEntry }) {
   const details = entry.details as
@@ -60,22 +60,25 @@ function SubagentResult({ entry }: { entry: PiEntry }) {
       : (entry.content ?? [])
           .map((b) => ('text' in b ? b.text : ''))
           .join('\n');
-  // Shown like a prompt (what follows is the answer to it), but quieter: no box, a cyan line.
+  // Where a prompt's header goes: the reply under it is drawn with a cyan line (Transcript); the result itself folds.
   return (
-    <div className="mt-4 mb-2">
-      <div className="text-xs text-muted mb-0.5">
+    <details className="mt-4 mb-1 text-xs">
+      <summary className="cursor-pointer select-none text-muted">
         <span className="text-cyan font-bold">from subagent</span>
         {what && <span className="ml-2">{what}</span>}
         <span className="ml-2">{formatTime(entry.timestamp)}</span>
+      </summary>
+      <div className="mt-1 mb-2 pl-2 border-l border-muted text-sm text-muted">
+        <Markdown text={text} />
       </div>
-      <div className="p-2 border-l-2 border-cyan">
-        <FoldedPrompt>
-          <Markdown text={text} />
-        </FoldedPrompt>
-      </div>
-    </div>
+    </details>
   );
 }
+
+/** A pi-subagents result handed to the session. */
+export const isSubagentResult = (entry: PiEntry) =>
+  entry.type === 'custom_message' &&
+  Boolean(entry.customType?.startsWith('subagent-'));
 
 export function MessageView({
   message,
