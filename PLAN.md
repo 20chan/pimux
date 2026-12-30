@@ -403,6 +403,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-30 · UI · A subagent's result reads like a prompt, quieter: a "from subagent" header (cyan; agent, status, duration, time) over the result with the prompt's left line in cyan and no box, folded when long, so the reply under it reads as the answer to it (it was a folded line the reply ran on from).
 - 2026-12-30 · Fix · Clicking a folder suggestion in the new-session form closed the form: the list is drawn on top of the page (outside the popover), so its pointerdown read as an outside click. The list now stops it from reaching the popover's listener.
 - 2026-12-30 · UI · The info tab's actions are their own "actions" section (like mcp's) instead of a wrapped row in the list: compact, reload and hide on one line, the red stop process and delete mirror on the next; what each does, or why it is greyed, on hover (`useSessionActions`, `ActionsSection`).
 - 2026-12-30 · UI · The session navigator's machines are fold sections like the widgets tab's (shared `FoldSections`): each folds under its header (name, offline, count), the open ones share the height and the line between two resizes them (double click evens out); folded machines (`agg-nav-folded-hosts`) and sizes (`agg-nav-sizes`) kept in this browser.

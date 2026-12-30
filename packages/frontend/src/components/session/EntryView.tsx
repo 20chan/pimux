@@ -34,7 +34,7 @@ interface SubagentRun {
 
 /**
  * A pi-subagents result handed to the session (hidden in pi: the model reads it, and what follows is its answer to
- * it): which subagent and how it ended, its text folded.
+ * it): which subagent, how it ended and when, then its text, folded when long.
  */
 function SubagentResult({ entry }: { entry: PiEntry }) {
   const details = entry.details as
@@ -60,14 +60,20 @@ function SubagentResult({ entry }: { entry: PiEntry }) {
       : (entry.content ?? [])
           .map((b) => ('text' in b ? b.text : ''))
           .join('\n');
+  // Shown like a prompt (what follows is the answer to it), but quieter: no box, a cyan line.
   return (
-    <details className="my-2 text-sm border-l-2 border-cyan pl-2">
-      <summary className="cursor-pointer select-none">
-        <span className="text-cyan">from subagent</span>
-        {what && <span className="text-muted"> {what}</span>}
-      </summary>
-      <Markdown text={text} />
-    </details>
+    <div className="mt-4 mb-2">
+      <div className="text-xs text-muted mb-0.5">
+        <span className="text-cyan font-bold">from subagent</span>
+        {what && <span className="ml-2">{what}</span>}
+        <span className="ml-2">{formatTime(entry.timestamp)}</span>
+      </div>
+      <div className="p-2 border-l-2 border-cyan">
+        <FoldedPrompt>
+          <Markdown text={text} />
+        </FoldedPrompt>
+      </div>
+    </div>
   );
 }
 
