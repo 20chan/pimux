@@ -149,6 +149,8 @@ export function FolderInput({
             role="listbox"
             aria-label="folders"
             style={place}
+            // Drawn on top of the page, outside a popover the field is in: a click here must not close it.
+            onPointerDown={(e) => e.stopPropagation()}
             className="fixed overflow-y-auto bg-bg border border-muted/60 z-200 text-sm"
           >
             {options.map((folder, i) => {
