@@ -26,6 +26,51 @@ function Summary({ title, text }: { title: string; text?: string }) {
   );
 }
 
+interface SubagentRun {
+  agent?: string;
+  status?: string;
+  durationMs?: number;
+}
+
+/**
+ * A pi-subagents result handed to the session (hidden in pi: the model reads it, and what follows is its answer to
+ * it): which subagent and how it ended, its text folded.
+ */
+function SubagentResult({ entry }: { entry: PiEntry }) {
+  const details = entry.details as
+    | { runs?: SubagentRun[]; childKey?: string; outcome?: string }
+    | undefined;
+  const runs = details?.runs ?? [];
+  const what = runs.length
+    ? runs
+        .map((r) =>
+          [
+            r.agent ?? 'subagent',
+            r.status,
+            r.durationMs ? formatDuration(r.durationMs) : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
+        )
+        .join(', ')
+    : [details?.childKey, details?.outcome].filter(Boolean).join(' ');
+  const text =
+    typeof entry.content === 'string'
+      ? entry.content
+      : (entry.content ?? [])
+          .map((b) => ('text' in b ? b.text : ''))
+          .join('\n');
+  return (
+    <details className="my-2 text-sm border-l-2 border-cyan pl-2">
+      <summary className="cursor-pointer select-none">
+        <span className="text-cyan">from subagent</span>
+        {what && <span className="text-muted"> {what}</span>}
+      </summary>
+      <Markdown text={text} />
+    </details>
+  );
+}
+
 export function MessageView({
   message,
   results,
@@ -145,6 +190,9 @@ export function EntryView({
         />
       ) : null;
     case 'custom_message':
+      if (entry.customType?.startsWith('subagent-')) {
+        return <SubagentResult entry={entry} />;
+      }
       return entry.display ? (
         <div className={cn('my-1 text-sm border-l-2 border-cyan pl-2')}>
           <div className="text-muted">{entry.customType}</div>

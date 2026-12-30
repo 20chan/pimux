@@ -44,6 +44,8 @@ export interface SessionSummary extends SessionState {
   updatedAt: string;
   /** Whether agents may message it (open) or only reply to its own; only from the single-session endpoint. */
   inbox?: 'open' | 'replies';
+  /** Runs its subagents' results start send no notification; only from the single-session endpoint. */
+  muteSubagents?: boolean;
   /** Stored on the server, with subagents; only from the single-session endpoint. */
   bytes?: number;
 }
@@ -67,6 +69,8 @@ export interface PiEntry {
   customType?: string;
   content?: string | ContentBlock[];
   display?: boolean;
+  /** A custom message's data (pi-subagents: the runs it reports). */
+  details?: unknown;
   name?: string;
 }
 

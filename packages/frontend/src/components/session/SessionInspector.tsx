@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { moveSession, setSessionInbox } from '#/lib/api';
+import { moveSession, setMuteSubagents, setSessionInbox } from '#/lib/api';
 import type { Prompt } from '#/lib/branch';
 import type { Access, SessionState, SessionSummary } from '#/lib/dtos';
 import { formatBytes, formatDateShortTime, homePath } from '#/lib/utils';
@@ -92,6 +92,38 @@ function InboxSetting({
       >
         <option value="open">any agent allowed on this machine</option>
         <option value="replies">only replies to its own messages</option>
+      </select>
+      {change.error && <div className="text-red">{change.error.message}</div>}
+    </>
+  );
+}
+
+function NotifySetting({
+  summary,
+  base,
+}: {
+  summary: SessionSummary;
+  base: string;
+}) {
+  const queryClient = useQueryClient();
+  const change = useMutation({
+    mutationFn: (mute: boolean) => setMuteSubagents(base, mute),
+    onSettled: () =>
+      queryClient.invalidateQueries(
+        sessionQueryOptions(summary.hostId, summary.id),
+      ),
+  });
+  return (
+    <>
+      <select
+        aria-label="notifications"
+        className="max-w-full border border-muted bg-transparent text-base sm:text-sm"
+        value={(change.variables ?? summary.muteSubagents) ? 'mute' : 'all'}
+        disabled={change.isPending}
+        onChange={(e) => change.mutate(e.target.value === 'mute')}
+      >
+        <option value="all">every run</option>
+        <option value="mute">not for runs its subagents start</option>
       </select>
       {change.error && <div className="text-red">{change.error.message}</div>}
     </>
@@ -263,6 +295,18 @@ function Info({
           </dd>
         </>
       )}
+      {!s.readOnly &&
+        access === 'owner' &&
+        summary.muteSubagents !== undefined && (
+          <>
+            <dt title="phone notifications when a run is done or fails; needing input always notifies">
+              notify
+            </dt>
+            <dd>
+              <NotifySetting summary={summary} base={base} />
+            </dd>
+          </>
+        )}
       {s.readOnly && (
         <>
           <dt>access</dt>

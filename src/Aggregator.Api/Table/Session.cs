@@ -105,6 +105,23 @@ public record struct Session(
     await command.ExecuteNonQueryAsync();
   }
 
+  public static async Task<bool> MutesSubagents(string userId, string id) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT muteSubagents FROM session WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    return await command.ExecuteScalarAsync() is long v && v == 1;
+  }
+
+  public static async Task SetMuteSubagents(string userId, string id, bool mute) {
+    using var conn = Database.User(userId);
+    using var command = conn.CreateCommand();
+    command.CommandText = "UPDATE session SET muteSubagents = $mute WHERE id = $id";
+    command.Parameters.AddWithValue("$id", id);
+    command.Parameters.AddWithValue("$mute", mute ? 1 : 0);
+    await command.ExecuteNonQueryAsync();
+  }
+
   public static async Task SetInvokedBy(string userId, string id, string by) {
     using var conn = Database.User(userId);
     using var command = conn.CreateCommand();

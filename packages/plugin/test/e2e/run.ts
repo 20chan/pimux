@@ -1075,6 +1075,37 @@ try {
     },
   );
 
+  await step(
+    "a subagent's result wakes the session; its notifications can be muted",
+    async () => {
+      const get = () =>
+        web.req<Summary & { muteSubagents?: boolean }>('GET', managedBase());
+      assert.equal((await get()).muteSubagents, false);
+      await web.req('PUT', `${managedBase()}/notifications`, {
+        muteSubagents: true,
+      });
+      assert.equal((await get()).muteSubagents, true);
+      await web.req('POST', `${managedBase()}/prompt`, {
+        text: '/subagenttest',
+        deliverAs: 'followUp',
+      });
+      await waitFor('the result and the reply to it', async () => {
+        const texts = await managedTexts();
+        const at = texts.findIndex(
+          ([type, , t]) =>
+            type === 'custom_message' &&
+            t.includes('The subagent did the work'),
+        );
+        return (
+          at >= 0 && texts.slice(at).some(([, role]) => role === 'assistant')
+        );
+      });
+      await web.req('PUT', `${managedBase()}/notifications`, {
+        muteSubagents: false,
+      });
+    },
+  );
+
   await step('edit a sent prompt by forking before it', async () => {
     const rows = await web.req<(EntryRow & { entry: { id: string } })[]>(
       'GET',

@@ -22,6 +22,8 @@ public class LiveSession(string userId, Session info, HostConnection connection,
   public JsonElement? uiRequest;
   // Start of the latest assistant reply: the body of the "done" notification.
   public string? lastReply;
+  // The run under way was started by a subagent's result (pi-subagents' notify message), not by a prompt.
+  public bool subagentRun;
   // For IdleStop: last work, prompt or open page; warm: only started by opening its page, nothing sent since.
   public DateTime usedAt = DateTime.UtcNow;
   public bool warm;

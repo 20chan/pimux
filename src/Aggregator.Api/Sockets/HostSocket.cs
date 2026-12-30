@@ -189,6 +189,11 @@ public static class HostSocket {
           if (seq != null) {
             any = true;
             HostHub.Get(userId, sessionId)?.Used();
+            if (HostHub.Get(userId, sessionId) is { } started && started.connection == connection) {
+              if (Plugins.Notifier.RunTrigger(stored) is { } bySubagent) {
+                started.subagentRun = bySubagent;
+              }
+            }
             if (stored.TryGetProperty("message", out var m) && HostHub.Get(userId, sessionId) is { } owner && owner.connection == connection) {
               if (m.TryGetProperty("stopReason", out var stop) && stop.GetString() == "error") {
                 Plugins.Notifier.OnError(owner, m.TryGetProperty("errorMessage", out var em) ? em.GetString() : null, logger);

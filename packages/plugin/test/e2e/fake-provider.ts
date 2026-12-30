@@ -27,6 +27,23 @@ export default function (pi: ExtensionAPI) {
       ctx.ui.notify(`Fast mode is ${on ? 'on' : 'off'}.`, 'info');
     },
   });
+  // What pi-subagents does when a background run ends: its result as a hidden message that wakes the session.
+  pi.registerCommand('subagenttest', {
+    handler: async () => {
+      pi.sendMessage(
+        {
+          customType: 'subagent-notify',
+          content:
+            'Background task completed: **worker**\n\nworker:\nThe subagent did the work.',
+          display: false,
+          details: {
+            runs: [{ agent: 'worker', status: 'completed', durationMs: 65000 }],
+          },
+        },
+        { triggerTurn: true },
+      );
+    },
+  });
   pi.registerProvider('fake', {
     baseUrl: `http://127.0.0.1:${process.env.FAKE_LLM_PORT ?? 5499}/v1`,
     apiKey: 'fake',

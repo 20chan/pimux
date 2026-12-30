@@ -55,6 +55,7 @@ public static partial class Migrations {
   ];
 
   public static readonly Migration[] User = [
+    USER_SESSION_MUTE_SUBAGENTS,
     USER_ARTIFACT_SENT,
     USER_WIDGET_DISABLED,
     USER_SESSION_INBOX,

@@ -169,6 +169,12 @@ export async function waitForSession(hostId: string, sessionId: string) {
   throw new Error('the new session did not come up');
 }
 
+export const setMuteSubagents = (base: string, muteSubagents: boolean) =>
+  api<void>(`${base}/notifications`, {
+    method: 'PUT',
+    body: { muteSubagents },
+  });
+
 export const setSessionInbox = (base: string, inbox: 'open' | 'replies') =>
   api<void>(`${base}/inbox`, { method: 'PUT', body: { inbox } });
 

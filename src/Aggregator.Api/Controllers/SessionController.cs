@@ -48,6 +48,7 @@ public class SessionController(IHostApplicationLifetime lifetime): Controller {
     // Only here, not in the list: it sums the whole transcript.
     summary["bytes"] = await Usage.OfSession(host.userId, session.Value.id);
     summary["inbox"] = await Session.Inbox(host.userId, session.Value.id);
+    summary["muteSubagents"] = await Session.MutesSubagents(host.userId, session.Value.id);
     return Content(summary.ToJsonString(), "application/json");
   }
 
@@ -277,6 +278,17 @@ public class SessionController(IHostApplicationLifetime lifetime): Controller {
     }
     await Session.SetInbox(host.userId, session.id, req.inbox);
     await Audit.Add(HttpContext.User.UserId(), host.id, session.id, $"inbox.{req.inbox}");
+    return NoContent();
+  }
+
+  public record NotificationsRequest(bool muteSubagents);
+
+  // Whether runs its subagents' results start notify the owner (the notifications are theirs: owner only).
+  [HttpPut("hosts/{hostId}/sessions/{sessionId}/notifications")]
+  public async Task<IActionResult> SetNotifications(string hostId, string sessionId, [FromBody] NotificationsRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.OWNER);
+    await Session.SetMuteSubagents(host.userId, session.id, req.muteSubagents);
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, req.muteSubagents ? "notify.mute-subagents" : "notify.all");
     return NoContent();
   }
 
