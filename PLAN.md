@@ -402,6 +402,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-30 · Fix · The web app stalled for 12 minutes (02:36 to 02:48 UTC) with the server, both proxies and the pi all fine: no request reached the backend while 5 tabs kept their event streams open. The service worker opened the browser cache before every `/api` fetch and wrote each response before returning it, across all tabs (the 85 KB session list several times a second), so a stuck cache stalls every request. It now fetches first and writes the cache in the background (`event.waitUntil`); a cache read that doesn't answer in 2 s counts as empty; the cache is renamed `agg-v2` (the old one is dropped). Lists refetch on live changes at most once a second (was 300 ms).
 - 2026-12-29 · M1 · Removed the standalone shutdown test and reverted its shared harness startup change at user request; only the server cancellation fix remains. Earlier SIGINT checks passed; no permanent shutdown regression test retained.
 - 2026-12-29 · M1 · Fixed slow Ctrl-C shutdown: SSE and host WebSockets observe application stopping (D51). Original SSE/host code fails the 5 s deadline; corrected connections shut down in 18–30 ms. C# tests 38/38.
 

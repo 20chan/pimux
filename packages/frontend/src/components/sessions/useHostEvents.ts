@@ -45,11 +45,12 @@ export function useHostEvents() {
       } catch {
         // not JSON: refetch the lists as for any change
       }
+      // At most once a second: working pi report often, and every open tab refetches the whole list.
       timer ??= setTimeout(() => {
         timer = undefined;
         void queryClient.invalidateQueries({ queryKey: ['sessions'] });
         void queryClient.invalidateQueries({ queryKey: ['hosts'] });
-      }, 300);
+      }, 1000);
     });
     return () => {
       clearTimeout(timer);

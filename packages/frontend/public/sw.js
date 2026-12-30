@@ -1,5 +1,6 @@
 // Plain JS on purpose: it is served as-is from /sw.js (no bundling).
-const CACHE = 'agg-v1';
+// A new name drops the old cache on activate.
+const CACHE = 'agg-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
@@ -15,16 +16,33 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-async function networkFirst(request) {
-  const cache = await caches.open(CACHE);
+// The cache is written in the background: one shared by every tab, it must never hold up a response (a stuck
+// cache once stalled every request of every tab, before any reached the network).
+function keep(event, request, response) {
+  if (response.ok) {
+    const copy = response.clone();
+    event.waitUntil(
+      caches
+        .open(CACHE)
+        .then((cache) => cache.put(request, copy))
+        .catch(() => {}),
+    );
+  }
+  return response;
+}
+
+// A cache that doesn't answer in time counts as empty.
+const lookup = (request) =>
+  Promise.race([
+    caches.match(request, { cacheName: CACHE }).catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, 2000)),
+  ]);
+
+async function networkFirst(event, request) {
   try {
-    const response = await fetch(request);
-    if (response.ok) {
-      await cache.put(request, response.clone());
-    }
-    return response;
+    return keep(event, request, await fetch(request));
   } catch (error) {
-    const cached = await cache.match(request);
+    const cached = await lookup(request);
     if (cached) {
       return cached;
     }
@@ -32,17 +50,9 @@ async function networkFirst(request) {
   }
 }
 
-async function cacheFirst(request) {
-  const cache = await caches.open(CACHE);
-  const cached = await cache.match(request);
-  if (cached) {
-    return cached;
-  }
-  const response = await fetch(request);
-  if (response.ok) {
-    await cache.put(request, response.clone());
-  }
-  return response;
+async function cacheFirst(event, request) {
+  const cached = await lookup(request);
+  return cached ?? keep(event, request, await fetch(request));
 }
 
 self.addEventListener('fetch', (event) => {
@@ -64,7 +74,9 @@ self.addEventListener('fetch', (event) => {
   // Opening an image or file link is a navigation too; it must reach the server, not the SPA shell.
   if (request.mode === 'navigate' && !url.pathname.startsWith('/api/')) {
     event.respondWith(
-      networkFirst(new Request('/index.html')).catch(() => Response.error()),
+      networkFirst(event, new Request('/index.html')).catch(() =>
+        Response.error(),
+      ),
     );
     return;
   }
@@ -72,11 +84,11 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/assets/') ||
     url.pathname.includes('/artifacts/')
   ) {
-    event.respondWith(cacheFirst(request));
+    event.respondWith(cacheFirst(event, request));
     return;
   }
   if (url.pathname.startsWith('/api/')) {
-    event.respondWith(networkFirst(request));
+    event.respondWith(networkFirst(event, request));
   }
 });
 
