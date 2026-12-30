@@ -6,6 +6,7 @@ import { useState } from 'react';
 import type { SessionRow } from '#/lib/sessionRows';
 import { buildRows } from '#/lib/sessionRows';
 import { shortAgo } from '#/lib/utils';
+import { FoldSections, useStored } from '../FoldSections';
 import { hostsQueryOptions, sessionsQueryOptions } from '../queries';
 import { StatusDot } from '../StatusDot';
 
@@ -101,12 +102,14 @@ function Item({
   );
 }
 
-/** Mirrored sessions grouped by machine, newest first; the full table is the "all sessions" page. */
+/** Mirrored sessions by machine, newest first, each machine a fold section; the full table is the "all sessions" page. */
 export function SessionNav() {
   const sessions = useQuery(sessionsQueryOptions).data ?? [];
   const hosts = useQuery(hostsQueryOptions).data ?? [];
   const params = useParams({ strict: false }) as { sessionId?: string };
   const [open, setOpen] = useState(() => new Set<string>());
+  // Machines start open; the folded ones are kept in this browser.
+  const [folded, setFolded] = useStored<string[]>('agg-nav-folded-hosts', []);
   const toggle = (id: string) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -127,30 +130,45 @@ export function SessionNav() {
     );
   }
   return (
-    <div className="pb-2">
-      {groups.map(({ host, rows }, i) => (
-        <section key={host.id}>
-          <div
-            className={cn(
-              'px-(--pane-x) pb-0.5 text-xs text-muted',
-              i === 0 ? 'pt-1.5' : 'pt-3',
+    <FoldSections
+      sizesKey="agg-nav-sizes"
+      label="resize machines"
+      isOpen={(id) => !folded.includes(id)}
+      toggle={(id) =>
+        setFolded(
+          folded.includes(id)
+            ? folded.filter((f) => f !== id)
+            : [...folded, id],
+        )
+      }
+      sections={groups.map(({ host, rows }) => ({
+        id: host.id,
+        header: (
+          <>
+            <span className="truncate">{host.name}</span>
+            {!host.online && (
+              <span className="shrink-0 text-xs text-muted">offline</span>
             )}
-          >
-            {host.name}
-            {!host.online && <span className="ml-2">offline</span>}
+            <span className="ml-auto shrink-0 text-xs text-muted tabular-nums">
+              {rows.length}
+            </span>
+          </>
+        ),
+        body: (
+          <div className="py-0.5">
+            {rows.map((row) => (
+              <Item
+                key={row.id}
+                row={row}
+                depth={0}
+                current={params.sessionId}
+                open={open}
+                toggle={toggle}
+              />
+            ))}
           </div>
-          {rows.map((row) => (
-            <Item
-              key={row.id}
-              row={row}
-              depth={0}
-              current={params.sessionId}
-              open={open}
-              toggle={toggle}
-            />
-          ))}
-        </section>
-      ))}
-    </div>
+        ),
+      }))}
+    />
   );
 }
