@@ -60,17 +60,18 @@ function SubagentResult({ entry }: { entry: PiEntry }) {
       : (entry.content ?? [])
           .map((b) => ('text' in b ? b.text : ''))
           .join('\n');
-  // Where a prompt's header goes: the reply under it is drawn with a cyan line (Transcript); the result itself folds.
+  // Heads the reply to it inside one cyan line (Transcript); like a tool's line, a click shows the text.
   return (
-    <details className="mt-4 mb-1 text-xs">
-      <summary className="cursor-pointer select-none text-muted">
-        <span className="text-cyan font-bold">from subagent</span>
-        {what && <span className="ml-2">{what}</span>}
-        <span className="ml-2">{formatTime(entry.timestamp)}</span>
+    <details className="mb-1 text-sm">
+      <summary className="cursor-pointer select-none list-none flex flex-row gap-2 min-w-0">
+        <span className="font-bold shrink-0 text-cyan">from subagent</span>
+        <span className="text-muted truncate">
+          {what} {formatTime(entry.timestamp)}
+        </span>
       </summary>
-      <div className="mt-1 mb-2 pl-2 border-l border-muted text-sm text-muted">
-        <Markdown text={text} />
-      </div>
+      <pre className="mt-1 p-2 bg-fg/5 overflow-x-auto whitespace-pre-wrap break-all max-h-96 overflow-y-auto">
+        {text}
+      </pre>
     </details>
   );
 }

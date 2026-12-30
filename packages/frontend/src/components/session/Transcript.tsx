@@ -206,15 +206,13 @@ export function Transcript({
         // The last run is still open: what pi streams now is its reply too.
         const open = run.at(-1) === branch.length - 1 && stream.streaming;
         return (
-          <Fragment key={branch[run[0]].entry.id}>
-            {rows[0]}
-            {(rows.length > 1 || open) && (
-              <div className="mb-2 px-2 border-l-2 border-cyan">
-                {rows.slice(1)}
-                {open && streaming}
-              </div>
-            )}
-          </Fragment>
+          <div
+            key={branch[run[0]].entry.id}
+            className="mt-4 mb-2 px-2 border-l-2 border-cyan"
+          >
+            {rows}
+            {open && streaming}
+          </div>
         );
       })}
       {branch.length === 0 && <Notes notes={notesAfter.get(0)} />}
