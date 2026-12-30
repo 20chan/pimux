@@ -15,7 +15,11 @@ import { ArtifactsPanel } from './ArtifactsPanel';
 import { McpSection } from './McpSection';
 import { NameEditor } from './NameEditor';
 import { PromptList } from './PromptList';
-import { SessionControls } from './SessionControls';
+import {
+  ActionsSection,
+  SessionControls,
+  useSessionActions,
+} from './SessionControls';
 
 const TABS = ['prompts', 'files', 'widgets', 'info'] as const;
 /** One of TABS, or `widget:<id>` for a widget pinned to the session. */
@@ -327,6 +331,18 @@ function Info({
   );
 }
 
+function InfoActions({
+  base,
+  state,
+  access,
+}: Pick<SessionInspectorProps, 'base' | 'state' | 'access'>) {
+  return (
+    <div className="pt-2">
+      <ActionsSection {...useSessionActions({ base, state, access })} />
+    </div>
+  );
+}
+
 /** Prompts, files and session info beside the transcript (xl), or in a drawer from ⋯. */
 export function SessionInspector(props: SessionInspectorProps) {
   const [tab, setTab] = useState<Tab>(
@@ -439,6 +455,7 @@ export function SessionInspector(props: SessionInspectorProps) {
         {shown === 'info' && (
           <>
             <Info {...props} />
+            <InfoActions {...props} />
             {!(props.state ?? props.summary).readOnly && (
               <div className="pt-2">
                 <McpSection

@@ -403,6 +403,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-30 · UI · The info tab's actions are their own "actions" section (like mcp's) instead of a wrapped row in the list: compact, reload and hide on one line, the red stop process and delete mirror on the next; what each does, or why it is greyed, on hover (`useSessionActions`, `ActionsSection`).
 - 2026-12-30 · UI · The session navigator's machines are fold sections like the widgets tab's (shared `FoldSections`): each folds under its header (name, offline, count), the open ones share the height and the line between two resizes them (double click evens out); folded machines (`agg-nav-folded-hosts`) and sizes (`agg-nav-sizes`) kept in this browser.
 - 2026-12-30 · UI · Subagent results in the transcript as a folded "from subagent" block (they were hidden, so the parent's reply to one read as more of the last answer); per-session "notify" setting mutes notifications for runs a subagent's result starts (user migration `SessionMuteSubagents` 1797350000, `PUT …/notifications`); no notification for "prompt is too long" (D51).
 - 2026-12-30 · UI · "hide" and "delete mirror" work while a daemon-run pi is idle (they needed pi stopped, and opening a page starts it): the server stops it first (`IdleStop.StopFor`, audited `stop.hide`/`stop.delete`) and acts once its socket is gone; greyed while pi works, refused for a terminal pi. The info tab's actions read compact, reload, hide, then the red stop process and delete mirror.
