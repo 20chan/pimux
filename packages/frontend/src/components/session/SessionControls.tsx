@@ -14,6 +14,9 @@ import {
 import type { Access, SessionState } from '#/lib/dtos';
 import { buttonClass, dangerButtonClass, inputClass } from '../ui';
 
+// 16px on phones: iOS zooms into smaller fields on focus. The info tab's other selects use it too.
+export const selectClass = `${inputClass} w-full max-w-80 text-base sm:text-sm`;
+
 export function SessionControls({
   base,
   state,
@@ -51,7 +54,7 @@ export function SessionControls({
         {controllable ? (
           <select
             aria-label="model"
-            className={`${inputClass} w-full max-w-80`}
+            className={selectClass}
             value={state?.model ?? ''}
             disabled={change.isPending}
             onFocus={() => setWantModels(true)}
@@ -82,7 +85,7 @@ export function SessionControls({
         {controllable ? (
           <select
             aria-label="thinking"
-            className={`${inputClass} w-full max-w-80`}
+            className={selectClass}
             value={state?.thinking ?? 'off'}
             disabled={change.isPending}
             onFocus={() => setWantModels(true)}

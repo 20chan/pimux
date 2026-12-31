@@ -27,6 +27,7 @@ import { PromptList } from './PromptList';
 import {
   ActionsSection,
   SessionControls,
+  selectClass,
   useSessionActions,
 } from './SessionControls';
 
@@ -100,7 +101,7 @@ function InboxSetting({
     <>
       <select
         aria-label="messages from agents"
-        className="max-w-full border border-muted bg-transparent text-base sm:text-sm"
+        className={selectClass}
         value={change.variables ?? summary.inbox ?? 'open'}
         disabled={change.isPending}
         onChange={(e) => change.mutate(e.target.value as 'open' | 'replies')}
@@ -132,7 +133,7 @@ function NotifySetting({
     <>
       <select
         aria-label="notifications"
-        className="max-w-full border border-muted bg-transparent text-base sm:text-sm"
+        className={selectClass}
         value={(change.variables ?? summary.muteSubagents) ? 'mute' : 'all'}
         disabled={change.isPending}
         onChange={(e) => change.mutate(e.target.value === 'mute')}
