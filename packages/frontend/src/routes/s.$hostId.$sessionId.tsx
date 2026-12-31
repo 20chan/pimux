@@ -6,6 +6,7 @@ import { sessionQueryOptions } from '#/components/queries';
 import {
   AccessContext,
   Composer,
+  FoldedInspector,
   ForkContext,
   InspectorDrawer,
   SessionBaseContext,
@@ -22,6 +23,8 @@ import { sessionPath } from '#/lib/api';
 import { allPrompts } from '#/lib/branch';
 import { messageText, promptHistory } from '#/lib/history';
 import { sessionLabel } from '#/lib/utils';
+
+const FOLDED_KEY = 'agg-inspector-folded';
 
 export const Route = createFileRoute('/s/$hostId/$sessionId')({
   component: RouteComponent,
@@ -46,6 +49,18 @@ function RouteComponent() {
     { max: Number.POSITIVE_INFINITY, share: 0.65 },
   );
   const [drawer, setDrawer] = useState(false);
+  // Kept in this browser, as the navigator's fold is.
+  const [folded, setFolded] = useState(
+    () => localStorage.getItem(FOLDED_KEY) === '1',
+  );
+  const fold = (next: boolean) => {
+    if (next) {
+      localStorage.setItem(FOLDED_KEY, '1');
+    } else {
+      localStorage.removeItem(FOLDED_KEY);
+    }
+    setFolded(next);
+  };
   const forkable = canDrive && stream.state?.daemon && stream.state.connected;
   const starting = useWarmUp(base, stream.state, canDrive);
   const branch = useActiveBranch(stream);
@@ -97,7 +112,7 @@ function RouteComponent() {
           <div
             style={
               {
-                '--inspector-width': `${inspectorWidth}px`,
+                '--inspector-width': folded ? '2.5rem' : `${inspectorWidth}px`,
               } as React.CSSProperties
             }
             className="xl:grid xl:grid-cols-[minmax(0,1fr)_auto_var(--inspector-width)]"
@@ -133,18 +148,31 @@ function RouteComponent() {
                 />
               </div>
             </div>
-            <PaneDivider
-              label="resize details"
-              width={inspectorWidth}
-              onResize={setInspectorWidth}
-              onReset={resetInspectorWidth}
-              invert
-              className="max-xl:hidden"
-            />
+            {folded ? (
+              // The divider's line, without resizing: a folded pane has one width.
+              <div className="max-xl:hidden w-(--layout-padding) border-r border-muted" />
+            ) : (
+              <PaneDivider
+                label="resize details"
+                width={inspectorWidth}
+                onResize={setInspectorWidth}
+                onReset={resetInspectorWidth}
+                invert
+                className="max-xl:hidden"
+              />
+            )}
             <aside className="max-xl:hidden">
               <div className="sticky top-(--header-height) h-[calc(100dvh-var(--header-height))]">
-                {/* Its own per session: a pane kept across sessions would keep the last one's scroll and state. */}
-                <SessionInspector key={base} {...inspector} />
+                {folded ? (
+                  <FoldedInspector base={base} onUnfold={() => fold(false)} />
+                ) : (
+                  // Its own per session: a pane kept across sessions would keep the last one's scroll and state.
+                  <SessionInspector
+                    key={base}
+                    {...inspector}
+                    onFold={() => fold(true)}
+                  />
+                )}
               </div>
             </aside>
           </div>

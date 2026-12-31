@@ -1,6 +1,15 @@
 import { cn } from '@pi-aggregator/design';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import {
+  Info as InfoIcon,
+  LayoutGrid,
+  ListOrdered,
+  PanelRightClose,
+  PanelRightOpen,
+  Paperclip,
+  Pin,
+  X,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { moveSession, setMuteSubagents, setSessionInbox } from '#/lib/api';
@@ -36,6 +45,8 @@ export interface SessionInspectorProps {
   load: (entryId: string) => Promise<void>;
   /** Set where the inspector is a drawer: picking a prompt closes it. */
   onClose?: () => void;
+  /** Set where it is a pane beside the transcript: folds it to a strip. */
+  onFold?: () => void;
 }
 
 const kilo = (n: number) =>
@@ -400,6 +411,17 @@ export function SessionInspector(props: SessionInspectorProps) {
             {t.label}
           </button>
         ))}
+        {props.onFold && (
+          <button
+            type="button"
+            title="fold the details"
+            aria-label="fold the details"
+            className="w-9 shrink-0 grid place-items-center cursor-pointer text-muted hover:text-fg"
+            onClick={props.onFold}
+          >
+            <PanelRightClose size={15} />
+          </button>
+        )}
         {props.onClose && (
           <button
             type="button"
@@ -468,6 +490,71 @@ export function SessionInspector(props: SessionInspectorProps) {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+const TAB_ICONS = {
+  prompts: ListOrdered,
+  files: Paperclip,
+  widgets: LayoutGrid,
+  info: InfoIcon,
+} as const;
+
+/** The details pane folded (as the navigator folds): unfold, and its tabs as icons that unfold onto one. */
+export function FoldedInspector({
+  base,
+  onUnfold,
+}: {
+  base: string;
+  onUnfold: () => void;
+}) {
+  const widgets = useQuery(sessionWidgetsQueryOptions(base));
+  const pinned = (widgets.data ?? []).filter((w) => w.pinned);
+  const open = (tab: Tab) => {
+    localStorage.setItem(TAB_KEY, tab);
+    onUnfold();
+  };
+  const icon =
+    'h-9 shrink-0 grid place-items-center cursor-pointer text-muted hover:text-fg';
+  return (
+    <div className="h-full flex flex-col">
+      <button
+        type="button"
+        title="unfold the details"
+        aria-label="unfold the details"
+        className={icon}
+        onClick={onUnfold}
+      >
+        <PanelRightOpen size={15} />
+      </button>
+      {TABS.map((t) => {
+        const Icon = TAB_ICONS[t];
+        return (
+          <button
+            key={t}
+            type="button"
+            title={t}
+            aria-label={t}
+            className={icon}
+            onClick={() => open(t)}
+          >
+            <Icon size={15} />
+          </button>
+        );
+      })}
+      {pinned.map((w) => (
+        <button
+          key={w.id}
+          type="button"
+          title={w.title ?? w.name}
+          aria-label={w.title ?? w.name}
+          className={icon}
+          onClick={() => open(`widget:${w.id}`)}
+        >
+          <Pin size={14} />
+        </button>
+      ))}
     </div>
   );
 }

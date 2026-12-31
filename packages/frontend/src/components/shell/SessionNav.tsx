@@ -133,6 +133,7 @@ export function SessionNav() {
     <FoldSections
       sizesKey="agg-nav-sizes"
       label="resize machines"
+      plain
       isOpen={(id) => !folded.includes(id)}
       toggle={(id) =>
         setFolded(

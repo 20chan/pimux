@@ -19,6 +19,7 @@ export function FoldSections({
   toggle,
   sizesKey,
   label,
+  plain,
 }: {
   sections: FoldSection[];
   isOpen: (id: string) => boolean;
@@ -26,6 +27,8 @@ export function FoldSections({
   sizesKey: string;
   /** What a divider resizes, for its label. */
   label: string;
+  /** An open section's header without its tint (only the hover's). */
+  plain?: boolean;
 }) {
   const [sizes, setSizes] = useStored<Record<string, number>>(sizesKey, {});
   const nodes = useRef(new Map<string, HTMLElement>());
@@ -73,7 +76,7 @@ export function FoldSections({
                 aria-expanded={open}
                 className={cn(
                   'h-7 shrink-0 w-full text-left px-(--pane-x) cursor-pointer flex flex-row items-center gap-1.5 text-sm',
-                  open ? 'bg-fg/6' : 'hover:bg-fg/4',
+                  open && !plain ? 'bg-fg/6' : 'hover:bg-fg/4',
                 )}
                 onClick={() => toggle(s.id)}
               >

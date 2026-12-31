@@ -403,6 +403,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2026-12-31 · UI · The session page's details pane folds like the navigator (from xl): a fold button at the end of its tabs; folded, a 2.5rem strip with unfold and its tabs as icons (prompts, files, widgets, info, a pin per pinned widget) that unfold onto that tab; the divider's line without resizing; kept in this browser (`agg-inspector-folded`). An open machine's header in the navigator has no tint (`FoldSections` `plain`).
 - 2026-12-30 · UI · A subagent's result heads the reply to it inside the cyan line, as a tool's line does (no fold marker; "from subagent" in cyan, agent, status, duration, time); a click shows its text as a tool's output (plain, scrolls when long).
 - 2026-12-30 · UI · A subagent's result is a folded header where a prompt's goes ("from subagent", agent, status, duration, time; the message unfolds), and the session's reply to it, up to the next prompt or result and while it streams, sits inside a cyan left line (`runsOf` in Transcript).
 - 2026-12-30 · UI · A subagent's result reads like a prompt, quieter: a "from subagent" header (cyan; agent, status, duration, time) over the result with the prompt's left line in cyan and no box, folded when long, so the reply under it reads as the answer to it (it was a folded line the reply ran on from).
