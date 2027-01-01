@@ -16,6 +16,10 @@ export function formatDateSeconds(dateString: string): string {
   return `${formatDateShortTime(dateString)}:${seconds}`;
 }
 
+/** "14:03:22": an entry's time beside it; its tooltip has the date. */
+export const formatClock = (dateString: string) =>
+  formatDateSeconds(dateString).slice(11);
+
 /** "15:48" today, "2026-12-14 15:48" before. */
 export function formatTime(dateString: string, now = new Date()): string {
   const full = formatDateShortTime(dateString);

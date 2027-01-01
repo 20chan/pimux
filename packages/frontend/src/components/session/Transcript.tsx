@@ -1,7 +1,8 @@
+import { cn } from '@pi-aggregator/design';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { activeBranch, gapBefore, type Prompt } from '#/lib/branch';
-import type { EntryRow, PiMessage } from '#/lib/dtos';
-import { formatDateSeconds } from '#/lib/utils';
+import type { EntryRow, PiEntry, PiMessage } from '#/lib/dtos';
+import { formatClock, formatDateSeconds } from '#/lib/utils';
 import { EntryView, isSubagentResult, MessageView } from './EntryView';
 import { GapLoader } from './GapLoader';
 import { PinnedPrompt } from './PinnedPrompt';
@@ -9,6 +10,31 @@ import type { Note, SessionStream } from './useSessionStream';
 
 /** Within this many px of the bottom, new output keeps the view pinned to the bottom. */
 const STICKY_PX = 120;
+
+// On the entry's first line, on desktop while the pane (not the window: its neighbors resize) leaves the text room.
+const timeClass =
+  'hidden lg:@2xl:block float-right ml-3 text-xs leading-5 tabular-nums select-none text-muted group-hover/entry:text-fg';
+
+/** Prompts and subagent results have their time in their headers; tool results show inside their call. */
+const showsTime = (entry: PiEntry) => {
+  switch (entry.type) {
+    case 'message':
+      return (
+        entry.message?.role === 'assistant' ||
+        entry.message?.role === 'bashExecution' ||
+        (entry.message?.role === 'custom' && entry.message.display)
+      );
+    case 'custom_message':
+      return entry.display && !isSubagentResult(entry);
+    case 'compaction':
+    case 'branch_summary':
+    case 'model_change':
+    case 'thinking_level_change':
+      return true;
+    default:
+      return false;
+  }
+};
 
 export const entryAnchor = (entryId: string) => `entry-${entryId}`;
 
@@ -77,6 +103,10 @@ export function Transcript({
 
   const streaming = stream.streaming && (
     <div className="opacity-80">
+      {/* Holds the time's place, so the first line doesn't rewrap when the reply is done. */}
+      <span aria-hidden="true" className={cn(timeClass, 'invisible')}>
+        00:00:00
+      </span>
       <MessageView
         message={stream.streaming}
         results={results}
@@ -163,7 +193,7 @@ export function Transcript({
   }, [stream.version]);
 
   return (
-    <div ref={root} className="min-w-0 text-sm">
+    <div ref={root} className="@container min-w-0 text-sm">
       <PinnedPrompt branch={branch} prompts={prompts} />
       <div ref={top} className="text-muted text-sm text-center">
         {stream.loadingOlder ? 'loading earlier messages…' : null}
@@ -190,8 +220,13 @@ export function Transcript({
                 data-seq={row.seq}
                 // Anywhere on an entry: when it was written. Its own tooltips (buttons, paths) win.
                 title={formatDateSeconds(row.entry.timestamp)}
-                className="scroll-mt-[calc(var(--header-height)+var(--session-bar-height)+0.5rem)]"
+                className="group/entry scroll-mt-[calc(var(--header-height)+var(--session-bar-height)+0.5rem)]"
               >
+                {showsTime(row.entry) && (
+                  <time dateTime={row.entry.timestamp} className={timeClass}>
+                    {formatClock(row.entry.timestamp)}
+                  </time>
+                )}
                 <EntryView
                   entry={row.entry}
                   prompt={promptOf.get(row.entry.id)}
