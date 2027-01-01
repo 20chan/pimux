@@ -8,9 +8,10 @@ namespace Aggregator.Sockets;
 public record UiWait(string kind, string? title);
 public record QueuedPrompt(string mode, string text, string? id = null, int? images = null);
 public record LiveContext(int? tokens, int window);
+// ask: the agent's open question (protocol `Ask`), passed on as it came.
 // fast: the fast-mode extension applies to the model. branch, statuses: pi's footer (git branch; extensions' `setStatus` texts with ANSI colors), for the web's subtitle and status line.
 public record LiveState(bool busy, bool pending, UiWait? waitingUi, QueuedPrompt[]? queue = null, bool? queuePaused = null, LiveContext? context = null,
-  string? branch = null, Dictionary<string, string>? statuses = null, bool? fast = null);
+  string? branch = null, Dictionary<string, string>? statuses = null, bool? fast = null, JsonElement? ask = null);
 
 // What is connected right now. Nothing here is persisted; a restart starts empty and hosts reconnect.
 public class LiveSession(string userId, Session info, HostConnection connection, bool readOnly) {

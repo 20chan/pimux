@@ -52,6 +52,23 @@ export interface QueuedPrompt {
 export type QueueOp =
   'edit' | 'remove' | 'up' | 'down' | 'steer' | 'take' | 'resume';
 
+export interface AskQuestion {
+  /** One or two words, for its tab. */
+  header: string;
+  question: string;
+  options: { label: string; description?: string }[];
+  /** Several options may be picked. */
+  multi?: boolean;
+}
+
+/** What the agent asks the user (the plugin's `ask_user`), open until someone answers on the web or in the terminal. */
+export interface Ask {
+  /** The tool call's id. */
+  id: string;
+  at: string;
+  questions: AskQuestion[];
+}
+
 export interface LiveState {
   busy: boolean;
   /** Something is queued: pi's steer/follow-up queue or the plugin's follow-ups. */
@@ -65,6 +82,8 @@ export interface LiveState {
   queuePaused?: boolean;
   /** pi waits on a dialog only the terminal (or the host daemon) can answer. */
   waitingUi: { kind: string; title?: string } | null;
+  /** Also answered from the web, in a terminal pi too; `waitingUi` is set with it. */
+  ask?: Ask;
   /** How full the model's context is (pi's estimate); tokens is null right after a compaction. */
   context?: { tokens: number | null; window: number };
   /** The git branch of the session's folder (or a short commit when detached). */
@@ -156,7 +175,8 @@ export type HostMessage =
 
 /** server → host */
 export type ServerMessage =
-  | { type: 'welcome'; hostId: string; hostName: string }
+  /** `asks`: it passes an agent's questions on (`ask`, `answer`); absent from older servers. */
+  | { type: 'welcome'; hostId: string; hostName: string; asks?: boolean }
   | { type: 'known'; sessionId: string; entryIds: string[] }
   /** Errors a frame of a widget hit, for this session's agent (steered into its run, or waiting for the next). */
   | {
@@ -191,6 +211,14 @@ export type ServerMessage =
       deliverAs?: 'steer' | 'followUp';
     }
   | { type: 'abort'; reqId: string; sessionId: string }
+  /** To the open `ask`: per question the picked labels, then what was typed; an empty list skips it. */
+  | {
+      type: 'answer';
+      reqId: string;
+      sessionId: string;
+      askId: string;
+      answers: string[][];
+    }
   /** `instructions`: what the summary should keep (pi's `/compact <instructions>`). */
   | { type: 'compact'; reqId: string; sessionId: string; instructions?: string }
   /** Like `/name` in pi; an empty name clears it. */

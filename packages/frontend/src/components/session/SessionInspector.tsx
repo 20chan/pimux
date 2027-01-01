@@ -329,7 +329,7 @@ function Info({
           <dd>read-only (subagent)</dd>
         </>
       )}
-      {waiting && !s.uiRequest && (
+      {waiting && !s.uiRequest && !s.live?.ask && (
         <>
           <dt>waiting</dt>
           <dd className="text-yellow">

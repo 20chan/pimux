@@ -50,6 +50,10 @@ to cover everything you want too, it may save you some time.
   (extension commands, prompt templates, skills, and `/compact`, `/name`, `/model`, `/thinking` with
   their values), ranked as [fzf](https://github.com/junegunn/fzf) ranks them; paste or drop images
   and files into the prompt.
+- **Questions with options**: when a choice is yours, the agent asks (its `ask_user` tool) with options to
+  pick from, and waits. Pick one or several, type your own answer (`@` completes files there too) or
+  skip it. Several questions come one at a time and go back together. A terminal pi shows them in
+  its terminal as well: whichever side answers first counts.
 - **Headless sessions**: with the optional host daemon, start new sessions and stop them with no
   terminal open. Opening or prompting a closed session starts pi on it again in the background,
   and pi left idle stops by itself. See [Idle sessions](#idle-sessions).

@@ -3,6 +3,7 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import type {
+  Ask,
   HostMessage,
   LiveState,
   ModelOption,
@@ -32,6 +33,8 @@ export class Mirror {
   private known = false;
   private lastState = '';
   private waitingUi: LiveState['waitingUi'] = null;
+  private asking: { ask: Ask; answer: (answers: string[][]) => void } | null =
+    null;
   private model: Model | undefined;
   private title: string | undefined;
   private readonly queue = new QueueTracker();
@@ -221,6 +224,18 @@ export class Mirror {
     this.tick();
   }
 
+  /** Opens the agent's question on the web until `signal` closes it; resolves if it is answered there. */
+  ask(ask: Ask, signal: AbortSignal) {
+    return new Promise<string[][]>((resolve) => {
+      this.asking = { ask, answer: resolve };
+      signal.addEventListener('abort', () => {
+        this.asking = null;
+        this.tick();
+      });
+      this.tick();
+    });
+  }
+
   setModel(model: Model) {
     this.model = model;
     this.tick();
@@ -317,6 +332,17 @@ export class Mirror {
       case 'abort':
         this.ctx.abort();
         return null;
+      case 'answer': {
+        const open = this.asking;
+        if (open?.ask.id !== message.askId) {
+          throw new Error('this question is already answered or closed');
+        }
+        if (message.answers.length !== open.ask.questions.length) {
+          throw new Error('one answer per question');
+        }
+        open.answer(message.answers);
+        return null;
+      }
       case 'queue':
         return this.queueOp(message.op, message.id, message.text);
       case 'setName':
@@ -455,7 +481,10 @@ export class Mirror {
       pending: piPending || this.followUps.items.length > 0,
       queue: [...this.queue.list, ...this.followUps.list],
       queuePaused: this.followUps.paused || undefined,
-      waitingUi: this.waitingUi,
+      waitingUi: this.asking
+        ? { kind: 'ask', title: this.asking.ask.questions[0].question }
+        : this.waitingUi,
+      ask: this.asking?.ask,
       context: this.context(),
       branch: this.footer?.branch,
       statuses: this.footer?.statuses,

@@ -38,6 +38,8 @@ export class Connection {
   readonly processId: string;
   private ws: WebSocket | null = null;
   private retry = 0;
+  /** The server takes questions (ask_user); as it last said, through a reconnect. */
+  asks = false;
   private timer: NodeJS.Timeout | null = null;
   private stopped = false;
   status: ConnectionStatus = 'connecting';
@@ -203,6 +205,7 @@ export class Connection {
       }
       if (message.type === 'welcome') {
         this.retry = 0;
+        this.asks = Boolean(message.asks);
         this.setStatus('connected');
         this.options.onWelcome();
         return;

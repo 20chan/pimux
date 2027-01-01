@@ -157,6 +157,10 @@ export const answerUi = (
   response: UiResponse,
 ) => api<void>(`${base}/ui`, { method: 'POST', body: { requestId, response } });
 
+/** To the agent's open question: per question the picked labels, then what was typed; an empty list skips it. */
+export const answerAsk = (base: string, askId: string, answers: string[][]) =>
+  api<void>(`${base}/answer`, { method: 'POST', body: { askId, answers } });
+
 /** A spawned or forked session is usable once its pi process has announced it. */
 export async function waitForSession(hostId: string, sessionId: string) {
   for (let i = 0; i < 60; i++) {

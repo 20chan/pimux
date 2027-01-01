@@ -6,13 +6,20 @@ const elapsed = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-/** Like pi's "Working…" line: visible right above the composer while a run is in progress. */
+/**
+ * Like pi's "Working…" line: visible right above the composer while a run is in progress. `waiting`: on a person, said so
+ * instead; `children`: what they can do about it.
+ */
 export function WorkingBar({
   busy,
   since,
+  waiting,
+  children,
 }: {
   busy: boolean;
   since: string | undefined;
+  waiting?: string;
+  children?: React.ReactNode;
 }) {
   const [now, setNow] = useState(Date.now());
   // When the run's prompt isn't mirrored yet, count from when this page saw it start.
@@ -35,8 +42,9 @@ export function WorkingBar({
       className="flex flex-row items-center gap-1.5 text-sm text-yellow font-bold py-0.5"
       role="status"
     >
-      <Loader2 size={14} className="animate-spin" />
-      working {elapsed(now - start)}
+      {!waiting && <Loader2 size={14} className="animate-spin" />}
+      {waiting ?? 'working'} {elapsed(now - start)}
+      {children}
     </div>
   );
 }

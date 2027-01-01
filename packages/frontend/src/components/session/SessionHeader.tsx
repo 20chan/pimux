@@ -45,7 +45,7 @@ export function SessionHeader({
             className="shrink-0 flex"
             title={
               waiting
-                ? `waiting for input on the host: ${waiting.title ?? ''}`
+                ? `waiting for ${s.live?.ask ? 'an answer' : 'input on the host'}: ${waiting.title ?? ''}`
                 : statusOf(s)
             }
           >

@@ -2,11 +2,12 @@ import { cn } from '@pi-aggregator/design';
 import { use } from 'react';
 import type { ContentBlock, PiMessage, ToolProgress } from '#/lib/dtos';
 import { WidgetCard } from '../widgets/WidgetCard';
+import { AskRecord } from './AskRecord';
 import { FileFetch } from './FileFetch';
 import { blocksOf, ImageBlock } from './ImageBlock';
 import { AccessContext, useSessionBase } from './SessionBaseContext';
 
-type ToolCall = Extract<ContentBlock, { type: 'toolCall' }>;
+export type ToolCall = Extract<ContentBlock, { type: 'toolCall' }>;
 
 export function toolSummary(args: Record<string, unknown>) {
   const pick = (key: string) =>
@@ -43,6 +44,9 @@ export function ToolCallView({
   running: boolean;
   progress?: ToolProgress;
 }) {
+  if (call.name === 'ask_user') {
+    return <AskRecord call={call} result={result} />;
+  }
   const status = result
     ? result.isError
       ? 'error'

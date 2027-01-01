@@ -158,6 +158,11 @@ export function Transcript({
     if (root.current) {
       observer.observe(root.current);
     }
+    // It sticks over the transcript's end: when it grows (a question's panel), the end moves up with it.
+    const composer = document.querySelector('[data-composer]');
+    if (composer) {
+      observer.observe(composer);
+    }
     const nearTop = new IntersectionObserver(
       ([e]) => e?.isIntersecting && void stream.loadOlder(),
       { rootMargin: `${LOAD_AHEAD_PX}px 0px 0px 0px` },

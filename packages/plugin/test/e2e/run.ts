@@ -1030,6 +1030,75 @@ try {
     );
   });
 
+  await step("the agent's questions are answered from the web", async () => {
+    type Asking = {
+      live: {
+        busy: boolean;
+        waitingUi: { title?: string } | null;
+        ask?: { id: string; questions: unknown[] } | null;
+      } | null;
+    };
+    const live = async () => (await web.req<Asking>('GET', managedBase())).live;
+    const questions = [
+      {
+        header: 'Rows',
+        question: 'Which rows?',
+        options: [{ label: 'All' }, { label: 'Some', description: 'filtered' }],
+      },
+      {
+        header: 'Columns',
+        question: 'Which columns?',
+        options: [{ label: 'Email' }, { label: 'Code' }],
+        multi: true,
+      },
+    ];
+    const ask = async () => {
+      await waitFor('idle', async () => !(await live())?.busy);
+      await web.req('POST', `${managedBase()}/prompt`, {
+        text: `tool ask_user ${JSON.stringify({ questions })}`,
+        deliverAs: 'followUp',
+      });
+      return waitFor('question', async () => (await live())?.ask);
+    };
+    const answer = (askId: string, answers: unknown) =>
+      web.req('POST', `${managedBase()}/answer`, { askId, answers });
+
+    const first = await ask();
+    assert.deepEqual(first.questions, questions);
+    assert.equal((await live())?.waitingUi?.title, 'Which rows?');
+    await assert.rejects(answer('other', [['All'], []]), /already answered/);
+    await assert.rejects(
+      answer(first.id, [['All']]),
+      /one answer per question/,
+    );
+    await assert.rejects(answer(first.id, [['All'], [null]]), /400/);
+    await answer(first.id, [['Some'], ['Code', 'and the id']]);
+    await waitFor('answer', async () =>
+      (await managedTexts()).some(
+        ([, role, t]) =>
+          role === 'toolResult' &&
+          t ===
+            "Which rows?\n- Some\n\nWhich columns?\n- Code\n- (in the user's own words) and the id",
+      ),
+    );
+    // The transcript matches the open question to its call by this id.
+    const rows = await web.req<EntryRow[]>('GET', `${managedBase()}/entries`);
+    assert.ok(
+      rows.some((r) =>
+        (r.entry.message?.content as { id?: string }[] | undefined)?.some?.(
+          (c) => c.id === first.id,
+        ),
+      ),
+    );
+    await waitFor('closed', async () => !(await live())?.ask);
+    assert.equal((await live())?.waitingUi, null);
+
+    const second = await ask();
+    await web.req('POST', `${managedBase()}/abort`, {});
+    await waitFor('closed by stop', async () => !(await live())?.ask);
+    await assert.rejects(answer(second.id, [[], []]), /already answered/);
+  });
+
   await step(
     "an extension's fast mode shows in the state, its notices reach open pages",
     async () => {

@@ -87,6 +87,7 @@ function RouteComponent() {
     }
   };
   const busy = Boolean(stream.state?.live?.busy);
+  const ask = stream.state?.live?.ask;
   const label = sessionLabel(stream.state ?? summary);
   useEffect(() => {
     document.title = `${busy ? '● ' : ''}${label} - pimux`;
@@ -132,7 +133,12 @@ function RouteComponent() {
                 data-composer
                 className="sticky bottom-0 bg-bg pb-[env(safe-area-inset-bottom)] z-10"
               >
-                <WorkingBar busy={busy} since={prompts.at(-1)?.startedAt} />
+                {/* Who can answer has the question's own line (AskPanel). */}
+                <WorkingBar
+                  busy={busy && !(ask && canDrive)}
+                  since={ask?.at ?? prompts.at(-1)?.startedAt}
+                  waiting={ask && 'waiting for an answer'}
+                />
                 {canDrive && stream.state?.uiRequest && (
                   <UiDialog
                     key={stream.state.uiRequest.id}

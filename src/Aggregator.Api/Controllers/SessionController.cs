@@ -553,6 +553,26 @@ public class SessionController(IHostApplicationLifetime lifetime): Controller {
     return Content(result.GetRawText(), "application/json");
   }
 
+  public record AnswerRequest([Required] string askId, [Required] string[][] answers);
+
+  // To the agent's open question (the plugin's ask_user). The session's own pi takes it, in a terminal too.
+  [HttpPost("hosts/{hostId}/sessions/{sessionId}/answer")]
+  public async Task<IActionResult> Answer(string hostId, string sessionId, [FromBody] AnswerRequest req) {
+    var (host, session) = await Resolve(hostId, sessionId, Access.DRIVE);
+    if (req.answers.Any(a => a == null || a.Any(t => t == null))) {
+      return BadRequest(new { error = "answers is a list of texts per question" });
+    }
+    var live = HostHub.RequireDrivable(host.userId, session.id);
+    await Audit.Add(HttpContext.User.UserId(), host.id, session.id, "ask.answer");
+    await live.connection.Request(new JsonObject {
+      ["type"] = "answer",
+      ["sessionId"] = session.id,
+      ["askId"] = req.askId,
+      ["answers"] = JsonSerializer.SerializeToNode(req.answers),
+    });
+    return NoContent();
+  }
+
   public record UiAnswerRequest([Required] string requestId, [Required] JsonObject response);
 
   [HttpPost("hosts/{hostId}/sessions/{sessionId}/ui")]

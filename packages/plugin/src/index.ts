@@ -7,6 +7,7 @@ import type {
 import { VERSION } from '@earendil-works/pi-coding-agent';
 import type { ServerMessage } from '@pi-aggregator/protocol';
 import { registerAgentTools } from './agent-tools.ts';
+import { registerAskTool } from './ask.ts';
 import { writeAttachment } from './attachments.ts';
 import { ChildTailer } from './children.ts';
 import { completeCommands, completeFiles } from './complete.ts';
@@ -419,6 +420,12 @@ export default function aggregator(pi: ExtensionAPI) {
             timeoutMs,
             signal,
           )
+      : null;
+  });
+  registerAskTool(pi, () => {
+    const r = runtime;
+    return r?.connection.asks
+      ? (ask, signal) => r.mirror.ask(ask, signal)
       : null;
   });
   // The widgets guide, from the copy that runs (a daemon's pi loads this file with -e, outside any package).

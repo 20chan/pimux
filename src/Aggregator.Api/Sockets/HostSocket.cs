@@ -55,7 +55,7 @@ public static class HostSocket {
         await Host.SetPiVersion(host.Value.id, root.Value.TryGetProperty("piVersion", out var pv) ? pv.GetString() : null);
       }
       PublishHost(host.Value.id, "host", null);
-      await connection.Send(new JsonObject { ["type"] = "welcome", ["hostId"] = host.Value.id, ["hostName"] = host.Value.name });
+      await connection.Send(new JsonObject { ["type"] = "welcome", ["hostId"] = host.Value.id, ["hostName"] = host.Value.name, ["asks"] = true });
       while (socket.State == WebSocketState.Open) {
         using var message = await Receive(socket, ct);
         if (message == null) {

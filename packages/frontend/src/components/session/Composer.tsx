@@ -1,17 +1,14 @@
 import { cn } from '@pi-aggregator/design';
 import { MAYBE_OPEN } from '@pi-aggregator/protocol';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileText, Folder, Paperclip, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { FileText, Paperclip, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { type AnsiColor, parseAnsi } from '#/lib/ansi';
 import {
   abortSession,
   compactSession,
-  completeCommands,
-  completeFiles,
   type DeliverAs,
   dropUpload,
-  fetchModels,
   reloadSession,
   renameSession,
   restoreQueue,
@@ -20,16 +17,7 @@ import {
   uploadArtifact,
 } from '#/lib/api';
 import { caretTop } from '#/lib/caret';
-import {
-  applyCompletion,
-  type Completion,
-  completionAt,
-  filterCommands,
-  matchFiles,
-  matchValues,
-  slashAction,
-  WEB_COMMANDS,
-} from '#/lib/completion';
+import { slashAction } from '#/lib/completion';
 import { takeDraft } from '#/lib/drafts';
 import type { Access, SessionState } from '#/lib/dtos';
 import {
@@ -43,7 +31,10 @@ import {
   rememberStatuses,
   statusEntries,
 } from '#/lib/statusLine';
+import { isTouch } from '#/lib/utils';
 import { buttonClass, dangerButtonClass } from '../ui';
+import { AskPanel } from './AskPanel';
+import { CompletionList, useCompletionBox } from './Completion';
 import { QueueList } from './QueueList';
 
 interface Attachment {
@@ -61,7 +52,6 @@ export interface ComposerProps {
   history?: string[];
 }
 
-const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 // The server's limit for an upload (SessionController.MAX_UPLOAD_BYTES).
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
@@ -79,28 +69,18 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
   const attached = useRef(new Set<string>());
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const [caret, setCaret] = useState(0);
-  // Where the caret goes after a completion, set right after that render (before any next key reaches the box).
-  const placeCaret = useRef<number | null>(null);
   // Up/Down through the history, as pi's editor: any edit ends it.
   const browsing = useRef<Browsing>(NOT_BROWSING);
   // A prompt brought back from the history shows muted until it is touched (typed in, sent, or left).
   const [recalled, setRecalled] = useState(false);
   // The text of the prompt on its way, put back if it fails.
   const sent = useRef('');
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs after the text a completion wrote
-  useLayoutEffect(() => {
-    if (placeCaret.current !== null && box.current) {
-      box.current.setSelectionRange(placeCaret.current, placeCaret.current);
-      placeCaret.current = null;
-    }
-  }, [text]);
-
   const busy = state?.live?.busy ?? false;
   const queue = state?.live?.queue ?? [];
   const offline = !state?.connected;
   const usable = access !== 'read' && !state?.readOnly;
+  const { box, setCaret, placeCaret, completion, accept, onKey } =
+    useCompletionBox({ base, text, setText, usable, offline });
 
   const takeBack = (
     restored: { steering: string[]; followUp: string[] } | null,
@@ -224,18 +204,6 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
     onSuccess: takeBack,
   });
 
-  const completion = useCompletion(base, text, caret, usable, offline);
-  const accept = (value: string, dir = false) => {
-    if (!completion.at) {
-      return;
-    }
-    const next = applyCompletion(text, completion.at, value, dir);
-    placeCaret.current = next.caret;
-    setText(next.text);
-    setCaret(next.caret);
-    box.current?.focus();
-  };
-
   const empty = text.trim() === '' && attachments.length === 0;
   const canSend = usable && !empty && !send.isPending && !upload.isPending;
   const error = send.error ?? upload.error ?? abort.error ?? restore.error;
@@ -247,6 +215,34 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
         {access === 'read'
           ? 'You can watch this session; its owner has not allowed you to prompt.'
           : 'Subagent sessions are read-only.'}
+      </div>
+    );
+  }
+
+  const queueList = (
+    <QueueList
+      base={base}
+      queue={queue}
+      paused={Boolean(state?.live?.queuePaused)}
+      onRestore={() => restore.mutate()}
+      restoring={restore.isPending}
+    />
+  );
+
+  // In place of the box: a prompt now would wait behind the question. What was being typed is back after it.
+  const ask = state?.live?.ask;
+  if (ask) {
+    return (
+      <div className="pb-1 space-y-1">
+        {queueList}
+        {error && <div className="text-red text-sm">{error.message}</div>}
+        <AskPanel
+          key={ask.id}
+          base={base}
+          ask={ask}
+          onStop={() => abort.mutate()}
+          stopping={abort.isPending}
+        />
       </div>
     );
   }
@@ -320,13 +316,7 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
           ))}
         </div>
       )}
-      <QueueList
-        base={base}
-        queue={queue}
-        paused={Boolean(state?.live?.queuePaused)}
-        onRestore={() => restore.mutate()}
-        restoring={restore.isPending}
-      />
+      {queueList}
       {/* One box: the prompt, then its buttons in the bottom right corner. */}
       {/* Above the box: the composer sits at the bottom, so this grows upward and the box stays put. */}
       {error && <div className="text-red text-sm">{error.message}</div>}
@@ -372,32 +362,8 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
             if (e.nativeEvent.isComposing) {
               return;
             }
-            // Suggestions for this token still on their way: Enter and Tab wait for them (Esc closes).
-            if (completion.pending && (e.key === 'Enter' || e.key === 'Tab')) {
-              e.preventDefault();
+            if (onKey(e)) {
               return;
-            }
-            if (completion.pending && e.key === 'Escape') {
-              completion.dismiss();
-              return;
-            }
-            if (completion.open) {
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault();
-                completion.move(e.key === 'ArrowDown' ? 1 : -1);
-                return;
-              }
-              if (e.key === 'Enter' || e.key === 'Tab') {
-                e.preventDefault();
-                const item = completion.items[completion.index];
-                accept(item.value, item.dir);
-                return;
-              }
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                completion.dismiss();
-                return;
-              }
             }
             if (
               (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
@@ -535,285 +501,6 @@ export function Composer({ base, state, access, history = [] }: ComposerProps) {
         </div>
       </div>
       <StatusLine base={base} state={state} />
-    </div>
-  );
-}
-
-interface CompletionItem {
-  key: string;
-  /** What goes into the prompt: a path, or a command's name. */
-  value: string;
-  dir: boolean;
-  label: string;
-  detail?: string;
-  tag?: string;
-  /** Characters fzf matched, as positions in label and detail. */
-  labelMarks?: Set<number>;
-  detailMarks?: Set<number>;
-}
-
-const shift = (positions: Set<number>, by: number) =>
-  new Set([...positions].map((p) => p + by));
-
-/** Text with the characters at `marks` stressed, as fzf shows its matches. */
-function Marked({ text, marks }: { text: string; marks?: Set<number> }) {
-  if (!marks?.size) {
-    return text;
-  }
-  const parts: { text: string; on: boolean; at: number }[] = [];
-  for (let i = 0; i < text.length; i++) {
-    const on = marks.has(i);
-    const last = parts.at(-1);
-    if (last?.on === on) {
-      last.text += text[i];
-    } else {
-      parts.push({ text: text[i], on, at: i });
-    }
-  }
-  return parts.map((p) =>
-    p.on ? (
-      <span key={p.at} className="text-fg font-bold">
-        {p.text}
-      </span>
-    ) : (
-      p.text
-    ),
-  );
-}
-
-/**
- * The suggestions for the `@`, `/` or argument the caret is in. Commands: the session's whole list, fetched once and
- * kept, filtered here as one types. Files: asked of the machine per query; while an answer is on its way the last one
- * for this token stays, narrowed here, so the list never blinks (Enter waits for the fresh answer: no stale pick).
- */
-function useCompletion(
-  base: string,
-  text: string,
-  caret: number,
-  usable: boolean,
-  offline: boolean,
-) {
-  const at = usable ? completionAt(text, caret) : undefined;
-  const key = at ? `${at.kind}:${at.start}` : null;
-  const [dismissed, setDismissed] = useState<string | null>(null);
-  const [index, setIndex] = useState(0);
-  const active = Boolean(at) && key !== dismissed;
-  // Files: asked on every key (the machine keeps the project's file list, so each answer is quick).
-  const fileQuery = at?.kind === 'file' ? at.query : undefined;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new token, or what is typed, starts at the first item
-  useEffect(() => setIndex(0), [key, at?.query]);
-
-  // From the moment a prompt starts with "/": the list is there by the time it is wanted.
-  const commands = useQuery({
-    // Again once pi runs: offline, the list is the one it last had (or none).
-    queryKey: ['commands', base, offline],
-    queryFn: () => completeCommands(base, ''),
-    enabled: usable && text.startsWith('/'),
-    staleTime: 60_000,
-  });
-  const files = useQuery({
-    queryKey: ['complete', base, 'file', fileQuery],
-    queryFn: () => completeFiles(base, fileQuery ?? ''),
-    enabled: active && at?.kind === 'file',
-    staleTime: 10_000,
-  });
-  // /model and /thinking values: the session's models and thinking levels (pi starts first if it is offline).
-  const options = useQuery({
-    queryKey: ['models', base],
-    queryFn: () => fetchModels(base),
-    // Also from the moment the command's name is typed: the list is there with the space.
-    enabled:
-      (active && at?.kind === 'argument') ||
-      (usable && /^\/(model|thinking)\b/.test(text)),
-    staleTime: 60_000,
-  });
-
-  // The last file answer for this token, kept while the next one loads.
-  const lastFiles = useRef<{
-    key: string;
-    data: { path: string; dir: boolean }[];
-  } | null>(null);
-  const freshFiles =
-    at?.kind === 'file' && !files.isFetching ? files.data : undefined;
-  if (freshFiles && key) {
-    lastFiles.current = { key, data: freshFiles };
-  }
-  // Waiting: the last answer narrowed to what is typed, or as it was when that leaves nothing (no blink).
-  const held =
-    at?.kind === 'file' && !freshFiles && lastFiles.current?.key === key
-      ? lastFiles.current.data
-      : undefined;
-  const narrowed = held && at ? matchFiles(held, at.query, true) : undefined;
-  const shownFiles =
-    at?.kind === 'file'
-      ? freshFiles
-        ? matchFiles(freshFiles, at.query, false)
-        : narrowed?.length
-          ? narrowed
-          : held && matchFiles(held, '', false)
-      : undefined;
-
-  let items: CompletionItem[] = [];
-  let pending = false;
-  if (at?.kind === 'argument') {
-    items = argumentItems(at.command, at.query, options.data);
-    pending = !options.data;
-  } else if (at?.kind === 'file') {
-    items = (shownFiles ?? []).map(({ item: f, positions }) => {
-      const trimmed = f.path.replace(/\/$/, '');
-      const cut = trimmed.lastIndexOf('/') + 1;
-      return {
-        key: f.path,
-        value: f.path,
-        dir: f.dir,
-        label: trimmed.slice(cut) + (f.dir ? '/' : ''),
-        detail: trimmed.slice(0, cut),
-        labelMarks: shift(positions, -cut),
-        detailMarks: positions,
-      };
-    });
-    pending = !freshFiles;
-  } else if (at?.kind === 'command') {
-    items = filterCommands(
-      [...WEB_COMMANDS, ...(commands.data?.commands ?? [])],
-      at.query,
-    ).map(({ item: c, positions }) => ({
-      key: `${c.source}:${c.name}`,
-      value: c.name,
-      dir: false,
-      label: `/${c.name}`,
-      detail: c.description,
-      tag: c.source,
-      // The label has a "/" before the name.
-      labelMarks: shift(positions, 1),
-    }));
-    pending = !commands.data;
-  }
-  return {
-    at: at as Completion | undefined,
-    open: active && items.length > 0,
-    pending: active && pending,
-    note: at?.kind === 'command' ? (commands.data?.note ?? null) : null,
-    items,
-    index: Math.min(index, Math.max(0, items.length - 1)),
-    move: (by: number) =>
-      setIndex((i) => (i + by + items.length) % Math.max(1, items.length)),
-    dismiss: () => setDismissed(key),
-  };
-}
-
-/** /model's models or /thinking's levels matching what is typed, as fzf ranks them (the model by its id). */
-function argumentItems(
-  command: 'model' | 'thinking',
-  query: string,
-  data: Awaited<ReturnType<typeof fetchModels>> | undefined,
-): CompletionItem[] {
-  if (!data) {
-    return [];
-  }
-  return command === 'model'
-    ? matchValues(data.models, query, (m) => m.id).map(
-        ({ item: m, positions }) => ({
-          key: m.id,
-          value: m.id,
-          dir: false,
-          label: m.id,
-          labelMarks: positions,
-          detail: m.name !== m.id ? m.name : undefined,
-          tag: m.reasoning ? 'thinking' : undefined,
-        }),
-      )
-    : matchValues(data.thinkingLevels, query, (l) => l).map(
-        ({ item: l, positions }) => ({
-          key: l,
-          value: l,
-          dir: false,
-          label: l,
-          labelMarks: positions,
-        }),
-      );
-}
-
-function CompletionList({
-  completion,
-  onPick,
-}: {
-  completion: ReturnType<typeof useCompletion>;
-  onPick: (value: string, dir: boolean) => void;
-}) {
-  const list = useRef<HTMLDivElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keeps the selected item in view as it moves
-  useEffect(() => {
-    list.current
-      ?.querySelector('[aria-selected="true"]')
-      ?.scrollIntoView({ block: 'nearest' });
-  }, [completion.index]);
-  return (
-    <div
-      ref={list}
-      role="listbox"
-      aria-label={
-        completion.at?.kind === 'file'
-          ? 'files'
-          : completion.at?.kind === 'argument'
-            ? completion.at.command === 'model'
-              ? 'models'
-              : 'thinking levels'
-            : 'commands'
-      }
-      className="absolute bottom-full left-0 right-0 mb-1 max-h-64 overflow-y-auto bg-bg border border-muted/60 z-20 text-sm"
-    >
-      {completion.items.map((item, i) => (
-        <div
-          key={item.key}
-          role="option"
-          tabIndex={-1}
-          aria-selected={i === completion.index}
-          className={cn(
-            'px-2 h-7 flex flex-row items-center gap-2 cursor-pointer',
-            i === completion.index ? 'bg-fg/10' : 'hover:bg-fg/5',
-          )}
-          // Keeps the prompt box focused; the pick happens on the click.
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => onPick(item.value, item.dir)}
-          onKeyDown={(e) => e.key === 'Enter' && onPick(item.value, item.dir)}
-        >
-          {completion.at?.kind === 'file' &&
-            (item.dir ? (
-              <Folder size={13} className="shrink-0 text-muted" />
-            ) : (
-              <FileText size={13} className="shrink-0 text-muted" />
-            ))}
-          {completion.at?.kind === 'file' ? (
-            // The name first: on a narrow screen it is the folder that gets cut.
-            <>
-              <span className="shrink-0">
-                <Marked text={item.label} marks={item.labelMarks} />
-              </span>
-              <span className="truncate text-muted">
-                <Marked text={item.detail ?? ''} marks={item.detailMarks} />
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="shrink-0">
-                <Marked text={item.label} marks={item.labelMarks} />
-              </span>
-              {item.detail && (
-                <span className="truncate text-muted">{item.detail}</span>
-              )}
-              <span className="ml-auto shrink-0 text-xs text-muted">
-                {item.tag}
-              </span>
-            </>
-          )}
-        </div>
-      ))}
-      {completion.note && (
-        <div className="px-2 py-1 text-xs text-muted border-t border-muted/30">
-          {completion.note}
-        </div>
-      )}
     </div>
   );
 }
