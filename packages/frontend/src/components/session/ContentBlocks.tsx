@@ -27,7 +27,8 @@ export function ContentBlocks({ content, results, tools }: ContentBlocksProps) {
                   thinking
                 </summary>
                 <div className="whitespace-pre-wrap pl-2 border-l border-muted">
-                  {block.redacted ? '[redacted]' : block.thinking}
+                  {/* Models end their thinking with a newline: shown as written, it is an empty last line. */}
+                  {block.redacted ? '[redacted]' : block.thinking.trim()}
                 </div>
               </details>
             );
