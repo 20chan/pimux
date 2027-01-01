@@ -403,6 +403,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2027-01-01 · UI · Hovering any entry in a session's transcript shows when it was written ("2027-01-01 14:03:22", the browser's own tooltip on the entry's row); tooltips inside it (buttons, paths) keep theirs.
 - 2026-12-31 · Fix · The info tab's four selects (agents, notify, model, thinking) share one style (`selectClass`): same border and width, 16px on phones (iOS zooms into smaller fields; model and thinking were 14px) and 14px from sm.
 - 2026-12-31 · UI · The session page's details pane folds like the navigator (from xl): a fold button at the end of its tabs; folded, a 2.5rem strip with unfold and its tabs as icons (prompts, files, widgets, info, a pin per pinned widget) that unfold onto that tab; the divider's line without resizing; kept in this browser (`agg-inspector-folded`). An open machine's header in the navigator has no tint (`FoldSections` `plain`).
 - 2026-12-30 · UI · A subagent's result heads the reply to it inside the cyan line, as a tool's line does (no fold marker; "from subagent" in cyan, agent, status, duration, time); a click shows its text as a tool's output (plain, scrolls when long).

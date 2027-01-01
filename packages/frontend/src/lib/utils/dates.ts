@@ -10,7 +10,12 @@ export function formatDateShortTime(dateString: string): string {
   return `${year}-${month}-${day} ${hours}:${minutes}`;
 }
 
-/** "3m ago", "2h ago", then the short date. */
+/** "2027-01-01 14:03:22": when an entry was written, in its tooltip. */
+export function formatDateSeconds(dateString: string): string {
+  const seconds = String(new Date(dateString).getSeconds()).padStart(2, '0');
+  return `${formatDateShortTime(dateString)}:${seconds}`;
+}
+
 /** "15:48" today, "2026-12-14 15:48" before. */
 export function formatTime(dateString: string, now = new Date()): string {
   const full = formatDateShortTime(dateString);

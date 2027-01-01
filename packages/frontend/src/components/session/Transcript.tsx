@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { activeBranch, gapBefore, type Prompt } from '#/lib/branch';
 import type { EntryRow, PiMessage } from '#/lib/dtos';
+import { formatDateSeconds } from '#/lib/utils';
 import { EntryView, isSubagentResult, MessageView } from './EntryView';
 import { GapLoader } from './GapLoader';
 import { PinnedPrompt } from './PinnedPrompt';
@@ -187,6 +188,8 @@ export function Transcript({
               <div
                 id={entryAnchor(row.entry.id)}
                 data-seq={row.seq}
+                // Anywhere on an entry: when it was written. Its own tooltips (buttons, paths) win.
+                title={formatDateSeconds(row.entry.timestamp)}
                 className="scroll-mt-[calc(var(--header-height)+var(--session-bar-height)+0.5rem)]"
               >
                 <EntryView
