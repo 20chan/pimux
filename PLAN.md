@@ -405,6 +405,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2027-01-02 · Fix · A reply blinked (showed, vanished, came back) as it finished: pi saves a message only after extensions hear `message_end`, so the plugin cleared the live copy before the saved entry existed and sent the entry on a later event. It now sends the entry, then clears, on the next tick (e2e pins the order). Running pi need /reload to pick it up.
 - 2027-01-02 · UI+plugin · The agent asks with options (`ask_user`, D53): a panel in the composer's place, one question at a time, pick one or several, type your own (`@` completes files) or skip; also in a terminal pi's terminal, first answer counts. The transcript keeps each question with its answer. The composer's completion moved to `Completion.tsx`, shared with the answer box. e2e 64/64.
 - 2027-01-02 · UI · Each transcript entry shows its time ("14:03:22"; the date stays in the tooltip) at the right of its first line, brighter while the entry is hovered: on desktop (lg) only, and only while the transcript itself is 42rem or wider (a container query, so resizing or folding the side panes counts). A reply being written holds the place, so it doesn't rewrap when done.
 - 2027-01-02 · UI · Rolled back each reply's time shown below it (tried live; the tooltip stays). A subagent group (its cyan line) keeps padding its left only.

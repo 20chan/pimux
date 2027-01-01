@@ -147,6 +147,27 @@ try {
       sse.events.some((e) => e.event === 'delta'),
       'streamed deltas',
     );
+    // The reply's saved entry comes before its live copy is cleared: no moment shows neither.
+    const reply = sse.events.findIndex(
+      (e) =>
+        e.event === 'entry' &&
+        (e.data as { entry: { message?: { role?: string } } }).entry.message
+          ?.role === 'assistant',
+    );
+    // The clear after the reply streamed (the prompt's own message end clears too, earlier).
+    const lastLive = sse.events.findLastIndex(
+      (e) => e.event === 'delta' && (e.data as { message?: unknown }).message,
+    );
+    const cleared = sse.events.findIndex(
+      (e, i) =>
+        i > lastLive &&
+        e.event === 'delta' &&
+        (e.data as { message?: unknown }).message === null,
+    );
+    assert.ok(
+      reply >= 0 && cleared > reply,
+      `entry ${reply} before the live copy is cleared ${cleared}`,
+    );
     const busy = sse.events
       .filter((e) => e.event === 'state')
       .map((e) => (e.data as Summary).live?.busy);

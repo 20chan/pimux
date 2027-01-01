@@ -258,8 +258,12 @@ export class Mirror {
       clearTimeout(this.deltaTimer);
       this.deltaTimer = null;
     }
-    this.tick();
-    this.send({ type: 'delta', sessionId: this.sessionId, message: null });
+    // pi saves the message only after extensions hear message_end: the saved entry goes first, then the live copy
+    // is cleared, or the web shows neither for a moment (the reply blinks).
+    setImmediate(() => {
+      this.tick();
+      this.send({ type: 'delta', sessionId: this.sessionId, message: null });
+    });
   }
 
   onToolStart(toolCallId: string, toolName: string, args: unknown) {
