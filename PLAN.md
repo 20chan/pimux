@@ -403,6 +403,7 @@ Open: none.
 
 Newest first. Use one line per change: date, milestone, what changed, and anything left over.
 
+- 2027-01-02 · UI · Each reply shows its time ("19:53:04", with the date before today) small in the gap below it, right-aligned: it takes neither width nor height from the text (`Timed` in Transcript). On trial.
 - 2027-01-02 · Fix · Unfolded thinking ended in an empty line: models end it with a newline, shown as written (pre-wrap); it is trimmed.
 - 2027-01-01 · UI · Hovering any entry in a session's transcript shows when it was written ("2027-01-01 14:03:22", the browser's own tooltip on the entry's row); tooltips inside it (buttons, paths) keep theirs.
 - 2026-12-31 · Fix · The info tab's four selects (agents, notify, model, thinking) share one style (`selectClass`): same border and width, 16px on phones (iOS zooms into smaller fields; model and thinking were 14px) and 14px from sm.

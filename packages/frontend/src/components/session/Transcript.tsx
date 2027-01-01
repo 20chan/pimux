@@ -192,12 +192,14 @@ export function Transcript({
                 title={formatDateSeconds(row.entry.timestamp)}
                 className="scroll-mt-[calc(var(--header-height)+var(--session-bar-height)+0.5rem)]"
               >
-                <EntryView
-                  entry={row.entry}
-                  prompt={promptOf.get(row.entry.id)}
-                  results={results}
-                  tools={stream.tools}
-                />
+                <Timed entry={row.entry}>
+                  <EntryView
+                    entry={row.entry}
+                    prompt={promptOf.get(row.entry.id)}
+                    results={results}
+                    tools={stream.tools}
+                  />
+                </Timed>
               </div>
               <Notes notes={notesAfter.get(row.seq)} />
             </Fragment>
@@ -263,3 +265,36 @@ const lastRunIsSubagent = (branch: EntryRow[]) => {
   const last = runs.at(-1);
   return Boolean(last && isSubagentResult(branch[last[0]].entry));
 };
+
+/** "19:53:04" today, with the date before. */
+const clock = (timestamp: string) => {
+  const full = formatDateSeconds(timestamp);
+  return full.slice(0, 10) ===
+    formatDateSeconds(new Date().toISOString()).slice(0, 10)
+    ? full.slice(11)
+    : full;
+};
+
+/**
+ * A reply's entry with its time, small in the gap below it: it takes neither width nor height from the text.
+ * Prompts and subagent results show theirs in their headers.
+ */
+function Timed({
+  entry,
+  children,
+}: {
+  entry: EntryRow['entry'];
+  children: React.ReactNode;
+}) {
+  if (entry.type !== 'message' || entry.message?.role !== 'assistant') {
+    return children;
+  }
+  return (
+    <div className="relative">
+      {children}
+      <span className="absolute right-0 -bottom-2 text-[0.65rem] leading-none text-muted/80 tabular-nums">
+        {clock(entry.timestamp)}
+      </span>
+    </div>
+  );
+}
