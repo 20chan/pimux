@@ -213,7 +213,7 @@ export function Transcript({
         return (
           <div
             key={branch[run[0]].entry.id}
-            className="mt-4 mb-2 px-2 border-l-2 border-cyan"
+            className="mt-4 mb-2 pl-2 border-l-2 border-cyan"
           >
             {rows}
             {open && streaming}
